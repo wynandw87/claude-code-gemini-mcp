@@ -1,6 +1,6 @@
 # Google Gemini MCP Server
 
-MCP server that brings Google Gemini to Claude Code — text generation, brainstorming, code review, explanations, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding. Supports Gemini 4, Gemini 3.x and the Nano Banana image models.
+MCP server that brings Google Gemini to Claude Code — text generation, brainstorming, code review, explanations, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding. Defaults to Gemini 4 Carbon for text and Nano Banana 2.1 for images; also supports Gemini 4 Neon/Hydrogen, Gemini 3.x Flash and the other Nano Banana models.
 
 ## Quick Start
 
@@ -112,7 +112,7 @@ You should see `gemini` listed with a Connected status.
 - **Brainstorming** (`brainstorm`) - Creative ideation (defaults to Gemini 4 Carbon)
 - **Code Review** (`code_review`) - Thorough code analysis (defaults to Gemini 4 Carbon)
 - **Explanations** (`explain`) - Clear concept explanations (defaults to Gemini 4 Carbon)
-- **Thinking** (`search_with_thinking`) - Extended reasoning with visible thought process
+- **Thinking** (`search_with_thinking`) - Extended reasoning with visible thought process, from `minimal` up to `xhigh`
 
 ### Search & Web
 - **Web Search** (`search_web`) - Google Search grounding with citations and source URLs
@@ -120,8 +120,8 @@ You should see `gemini` listed with a Connected status.
 - **Google Maps** (`google_maps`) - Location-aware queries with place data and links
 
 ### Code & Files
-- **Code Execution** (`run_code`) - Server-side Python execution with NumPy, Pandas, Matplotlib, SciPy
-- **File Upload** (`upload_file`) - Upload documents (PDF, CSV, code, etc.) for analysis
+- **Code Execution** (`run_code`) - Server-side Python execution with NumPy, Pandas, Matplotlib, SciPy; charts are returned and saved
+- **File Upload** (`upload_file`) - Upload documents (PDF, Office, CSV, code), images, audio and video for analysis
 
 ### Images
 - **Image Generation** (`generate_image`) - Text-to-image using the Nano Banana (Gemini image) models
