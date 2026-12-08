@@ -18,8 +18,8 @@ try {
     $nodeVersion = node -v 2>&1
     if ($nodeVersion -match "v(\d+)") {
         $major = [int]$Matches[1]
-        if ($major -lt 18) {
-            Write-Host "Node.js 18+ is required. Found: $nodeVersion" -ForegroundColor Red
+        if ($major -lt 22) {
+            Write-Host "Node.js 22+ is required. Found: $nodeVersion" -ForegroundColor Red
             exit 1
         }
         Write-Host "Node.js $nodeVersion found" -ForegroundColor Green

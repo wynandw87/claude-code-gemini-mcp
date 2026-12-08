@@ -1,6 +1,6 @@
 {
   "name": "gemini-mcp-server",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "description": "Google Gemini MCP server providing AI assistance, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding",
   "main": "dist/index.js",
   "bin": {
@@ -37,7 +37,7 @@
   },
   "homepage": "https://github.com/wynandw87/claude-code-gemini-mcp#readme",
   "engines": {
-    "node": ">=18.0.0"
+    "node": ">=22.0.0"
   },
   "files": [
     "dist",
@@ -45,8 +45,8 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@google/genai": "^1.40.0",
-    "@modelcontextprotocol/sdk": "^1.0.4",
+    "@google/genai": "^3.8.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^3.24.1"
   },
   "devDependencies": {

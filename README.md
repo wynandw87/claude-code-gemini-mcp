@@ -1,6 +1,6 @@
 # Google Gemini MCP Server
 
-MCP server that brings Google Gemini to Claude Code — text generation, brainstorming, code review, explanations, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding. Supports Gemini 2.5/3 and Imagen 4.0 models.
+MCP server that brings Google Gemini to Claude Code — text generation, brainstorming, code review, explanations, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding. Supports Gemini 4, Gemini 3.x and the Nano Banana image models.
 
 ## Quick Start
 
@@ -13,7 +13,7 @@ MCP server that brings Google Gemini to Claude Code — text generation, brainst
 
 ### Step 2: Install Prerequisites
 
-- **Node.js 18+** - [Download here](https://nodejs.org/)
+- **Node.js 22+** - [Download here](https://nodejs.org/)
 - **Claude Code CLI** - [Installation guide](https://docs.anthropic.com/claude-code)
 
 ### Step 3: Install the MCP Server
@@ -119,7 +119,7 @@ You should see `gemini` listed with a Connected status.
 - **File Upload** (`upload_file`) - Upload documents (PDF, CSV, code, etc.) for analysis
 
 ### Images
-- **Image Generation** (`generate_image`) - Text-to-image using Gemini or Imagen models
+- **Image Generation** (`generate_image`) - Text-to-image using the Nano Banana (Gemini image) models
 - **Image Editing** (`edit_image`) - Edit existing images with natural language instructions
 - **Image Analysis** (`analyze_image`) - Vision model to describe and analyze images
 
@@ -166,7 +166,7 @@ Search the web using Google Search grounding. Returns answers with citations.
 
 **Parameters:**
 - `query` (string, required) - The search query or question
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### search_with_thinking
 
@@ -174,9 +174,8 @@ Query Gemini with extended thinking/reasoning. Shows the model's thought process
 
 **Parameters:**
 - `prompt` (string, required) - The question or problem
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
-- `thinking_level` (string, optional) - `"minimal"`, `"low"`, `"medium"`, `"high"` (default: `"high"`). Note: `"minimal"` is only valid on Gemini 3 Flash / 3.1 Flash-Lite; on 3.1 Pro it is silently bumped to `"low"`.
-- `thinking_budget` (number, optional) - Token budget for thinking (Gemini 2.5 models only, default: 8192)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `thinking_level` (string, optional) - `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` (default: `"high"`). `"xhigh"` exists only on `gemini-4-neon` and `gemini-4-hydrogen` (elsewhere it becomes `"high"`); `"minimal"` is unavailable on Gemini 4, 3.8 Flash and 3.1 Pro (it becomes `"low"`). Any adjustment is noted in the response.
 
 ### run_code
 
@@ -184,7 +183,7 @@ Execute Python code in Gemini's sandboxed environment.
 
 **Parameters:**
 - `prompt` (string, required) - Description of what to compute or analyze
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 **Environment:** Python with NumPy, Pandas, Matplotlib, SciPy pre-installed.
 
@@ -195,7 +194,7 @@ Fetch and analyze web page content.
 **Parameters:**
 - `prompt` (string, required) - Question or instruction about the URL content
 - `urls` (string[], required) - URLs to fetch and analyze (max 20)
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### analyze_image
 
@@ -204,7 +203,7 @@ Analyze an image using Gemini's vision capabilities.
 **Parameters:**
 - `image_path` (string, required) - Absolute path to the image file
 - `prompt` (string, optional) - Question about the image (default: "Describe this image in detail")
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### upload_file
 
@@ -213,7 +212,7 @@ Upload a document for Gemini to analyze. Supports PDF, txt, md, py, js, csv, jso
 **Parameters:**
 - `file_path` (string, required) - Absolute path to the file to upload
 - `query` (string, optional) - Question to ask about the file immediately after upload
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### google_maps
 
@@ -223,7 +222,7 @@ Location-aware queries using Google Maps grounding.
 - `query` (string, required) - Location-related query
 - `latitude` (number, optional) - Latitude for location context
 - `longitude` (number, optional) - Longitude for location context
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### ask
 
@@ -231,7 +230,7 @@ Query any Gemini model with a custom prompt.
 
 **Parameters:**
 - `prompt` (string, required) - The question or instruction
-- `model` (string, optional) - Model identifier (defaults to `gemini-3.1-pro-preview`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### brainstorm
 
@@ -256,15 +255,15 @@ Get clear explanations using Gemini 3.1 Pro.
 
 ### generate_image
 
-Generate images from text prompts. Returns the image inline and saves to disk. The default is Nano Banana 2 (`gemini-3.1-flash-image`) for fast, high-quality 4K generation. Use Nano Banana Pro (`gemini-3-pro-image`) when you need maximum quality on complex multi-reference compositions or factually grounded imagery.
+Generate images from text prompts. Returns the image inline and saves to disk. The default is Nano Banana 2.1 (`gemini-nano-banana-2.1`), Google's recommended image model, with up to 4K output and search grounding. Use Nano Banana Pro (`gemini-3-pro-image`) when you need maximum quality on complex multi-reference compositions, or Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`) for the fastest, cheapest 1K drafts.
 
 **Parameters:**
 - `prompt` (string, required) - Image generation prompt
-- `model` (string, optional) - Defaults to `gemini-3.1-flash-image` (Nano Banana 2). Options: `gemini-2.5-flash-image` (original Nano Banana), `gemini-3-pro-image` (Nano Banana Pro), `imagen-4.0-generate-001`, `imagen-4.0-fast-generate-001`
-- `aspect_ratio` (string, optional) - `"1:1"`, `"2:3"`, `"3:2"`, `"3:4"`, `"4:3"`, `"4:5"`, `"5:4"`, `"9:16"`, `"16:9"`, `"21:9"`, plus narrow formats `"1:4"`, `"4:1"`, `"1:8"`, `"8:1"` (Nano Banana 2 only)
-- `resolution` (string, optional) - `"1K"`, `"2K"`, `"4K"` (all Gemini image models); `"512"` (Nano Banana 2 only, fastest)
-- `use_search_grounding` (boolean, optional) - Enable Google Search grounding for reference-accurate generation (Nano Banana Pro only)
-- `reference_image_paths` (string[], optional) - Absolute paths to reference images for style/content guidance, up to 14 (Nano Banana 2 and Nano Banana Pro)
+- `model` (string, optional) - Defaults to `gemini-nano-banana-2.1` (Nano Banana 2.1). See [Image Models](#image-models) for options
+- `aspect_ratio` (string, optional) - `"1:1"`, `"2:3"`, `"3:2"`, `"3:4"`, `"4:3"`, `"4:5"`, `"5:4"`, `"9:16"`, `"16:9"`, `"21:9"`, plus narrow formats `"1:4"`, `"4:1"`, `"1:8"`, `"8:1"` (not on Nano Banana Pro or 2.5)
+- `resolution` (string, optional) - `"1K"`, `"2K"`, `"4K"` (Nano Banana 2 Lite is 1K only); `"512"` (Nano Banana 2 only)
+- `use_search_grounding` (boolean, optional) - Enable Google Search grounding for reference-accurate generation (Nano Banana 2.1, 2 and Pro; not Lite)
+- `reference_image_paths` (string[], optional) - Absolute paths to reference images for style/content guidance, up to 14
 - `save_path` (string, optional) - Path to save the image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected.
 
 ### edit_image
@@ -274,9 +273,9 @@ Edit an existing image using natural language instructions.
 **Parameters:**
 - `prompt` (string, required) - Edit instructions
 - `image_path` (string, required) - Absolute path to the source image
-- `model` (string, optional) - Defaults to `gemini-3.1-flash-image` (Nano Banana 2)
-- `aspect_ratio` (string, optional) - Same options as `generate_image` (standard ratios + Nano Banana 2 narrow formats)
-- `resolution` (string, optional) - `"1K"`, `"2K"`, `"4K"`; `"512"` on Nano Banana 2 only
+- `model` (string, optional) - Defaults to `gemini-nano-banana-2.1` (Nano Banana 2.1)
+- `aspect_ratio` (string, optional) - Same options as `generate_image`
+- `resolution` (string, optional) - Same options as `generate_image`
 - `save_path` (string, optional) - Path to save the edited image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected.
 
 ---
@@ -286,29 +285,30 @@ Edit an existing image using natural language instructions.
 ### Text Models
 | Model | Best For |
 |-------|----------|
-| `gemini-2.5-flash` | Fast and cost-effective |
-| `gemini-2.5-pro` | High-quality reasoning and analysis |
-| `gemini-3-flash-preview` | Latest Flash with cutting-edge capabilities |
-| `gemini-3.1-pro-preview` | **Default** — maximum quality for complex tasks (replaces `gemini-3-pro-preview`, deprecated but still served) |
-| `gemini-3.1-flash-lite` | Cheapest, fastest text option (GA May 2026) |
-| `gemini-3.5-flash` | Newest Flash generation — strong reasoning at Flash cost |
-| `gemini-pro-latest` | Floating alias — currently `gemini-3.1-pro-preview` |
-| `gemini-flash-latest` | Floating alias — currently `gemini-3.5-flash` |
-| `gemini-flash-lite-latest` | Floating alias — currently `gemini-3.1-flash-lite` |
+| `gemini-4-carbon` | **Default** — Google's strongest reasoning model (Pro tier, paid only). Can think for minutes; gets a 3x longer timeout |
+| `gemini-4-neon` | Near-frontier quality, faster than Carbon (paid only); supports `xhigh` thinking |
+| `gemini-4-hydrogen` | Google's recommended general-purpose default; free tier available; supports `xhigh` thinking |
+| `gemini-3.8-flash` | Newest Flash |
+| `gemini-3.6-flash` | Previous Flash |
+| `gemini-3.5-flash-lite` | Fastest, cheapest text option |
+| `gemini-3.1-pro-preview` | Previous default; still served, no shutdown date |
+| `gemini-3.1-flash-lite` | Shuts down 2027-05-07 (use `gemini-3.5-flash-lite`) |
+| `gemini-pro-latest` / `gemini-flash-latest` / `gemini-flash-lite-latest` | Floating aliases Google repoints as models ship. On 2026-12-08: pro → `gemini-3.1-pro-preview`, flash → `gemini-3.8-flash`, flash-lite → `gemini-3.5-flash-lite`. The response footer shows which model served each call |
+
+Removed in v5.0 because Google shut them down or now silently routes them to another model: `gemini-2.5-pro`, `gemini-2.5-flash`, `gemini-3-flash-preview`, `gemini-3.5-flash`, `gemini-3.7-flash`, `gemini-4-argon` (routes to Carbon from 2026-12-15).
 
 ### Image Models
 | Model | Best For |
 |-------|----------|
-| `gemini-2.5-flash-image` | Original Nano Banana — fast text+image generation and editing |
-| `gemini-3.1-flash-image` | **Default** — Nano Banana 2, efficient successor to Nano Banana; native 4K, up to 14 reference images, narrow aspect ratios, optional thinking |
-| `gemini-3-pro-image` | Nano Banana Pro — highest quality, full thinking, search grounding, up to 14 reference images, 4K output |
-| `imagen-4.0-generate-001` | High-quality image generation |
-| `imagen-4.0-fast-generate-001` | Fast image generation |
-| `imagen-4.0-ultra-generate-001` | Highest-fidelity Imagen tier |
+| `gemini-nano-banana-2.1` | **Default** — Nano Banana 2.1. 1K/2K/4K, narrow aspect ratios, search grounding, up to 14 reference images |
+| `gemini-3-pro-image` | Nano Banana Pro — highest quality, full thinking, search grounding, 4K output |
+| `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite — fastest and cheapest; 1K only, narrow aspect ratios, no search grounding |
+| `gemini-3.1-flash-image` | Nano Banana 2 — deprecated (replacement: 2.1), still served; the only model with `512` output; narrow ratios and search grounding |
+| `gemini-2.5-flash-image` | Original Nano Banana — shuts down 2027-03-15 |
 
-The `-preview` ids these GA aliases replaced (`gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`) are still accepted, as is the `nano-banana-pro-preview` alias.
+The `-preview` ids (`gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`) and the `nano-banana-pro-preview` alias are still accepted. Imagen 4 was shut down by Google on 2026-08-17 and is no longer supported.
 
-Options are validated against the resolved model: `512` resolution and the narrow aspect ratios are Nano Banana 2 only, reference images require a Gemini image model (not Imagen), and search grounding is Nano Banana Pro only. An unsupported combination fails locally with a specific message rather than being silently dropped.
+Options are validated against the resolved model: `512` resolution is Nano Banana 2 only, Nano Banana 2 Lite is 1K only, the narrow aspect ratios work on Nano Banana 2.1, 2 and 2 Lite (not Pro), and search grounding works on Nano Banana 2.1, 2 and Pro (not Lite). These limits were checked against the live API on 2026-12-08. An unsupported combination fails locally with a specific message rather than being silently dropped.
 
 ---
 
@@ -319,7 +319,7 @@ Options are validated against the resolved model: `512` resolution and the narro
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `GEMINI_API_KEY` | Yes | — | Google AI API key |
-| `GEMINI_DEFAULT_MODEL` | No | `gemini-3.1-pro-preview` | Default model for text tools (must be a text model) |
+| `GEMINI_DEFAULT_MODEL` | No | `gemini-4-carbon` | Default model for text tools (must be a text model) |
 | `GEMINI_TIMEOUT` | No | `60000` | API timeout in ms |
 | `GEMINI_OUTPUT_DIR` | No | `./generated-images` | Directory for saved images, and the boundary `save_path` is confined to |
 | `GEMINI_ALLOW_UNLISTED_MODELS` | No | `false` | Set to `true` to pass model ids not in the tables above straight through to the API |
@@ -346,24 +346,24 @@ claude mcp add -s user gemini \
 
 This MCP server uses the official `@google/genai` SDK to communicate with Google Gemini models. It connects to Claude Code via stdio transport.
 
-Every tool response includes a small footer reporting the exact model that handled the request (e.g. `*Model: gemini-3.1-pro-preview*`), making it easy to verify routing and overrides.
+Every tool response includes a small footer reporting the exact model that handled the request (e.g. `*Model: gemini-4-carbon*`), making it easy to verify routing and overrides.
 
 **Tools provided:**
 | Tool | API Feature | Default Model |
 |------|-------------|---------------|
-| `ask` | generateContent | Configurable (`gemini-3.1-pro-preview`) |
-| `brainstorm` | generateContent | `gemini-3.1-pro-preview` |
-| `code_review` | generateContent | `gemini-3.1-pro-preview` |
-| `explain` | generateContent | `gemini-3.1-pro-preview` |
-| `search_web` | Google Search grounding | Configurable (`gemini-3.1-pro-preview`) |
-| `search_with_thinking` | thinkingConfig | Configurable (`gemini-3.1-pro-preview`) |
-| `run_code` | codeExecution tool | Configurable (`gemini-3.1-pro-preview`) |
-| `fetch_url` | urlContext tool | Configurable (`gemini-3.1-pro-preview`) |
-| `analyze_image` | Vision (inlineData) | Configurable (`gemini-3.1-pro-preview`) |
-| `upload_file` | Files API + generateContent | Configurable (`gemini-3.1-pro-preview`) |
-| `google_maps` | Google Maps grounding | Configurable (`gemini-3.1-pro-preview`) |
-| `generate_image` | Image generation | `gemini-3.1-flash-image` |
-| `edit_image` | Image editing | `gemini-3.1-flash-image` |
+| `ask` | generateContent | Configurable (`gemini-4-carbon`) |
+| `brainstorm` | generateContent | `gemini-4-carbon` |
+| `code_review` | generateContent | `gemini-4-carbon` |
+| `explain` | generateContent | `gemini-4-carbon` |
+| `search_web` | Google Search grounding | Configurable (`gemini-4-carbon`) |
+| `search_with_thinking` | thinkingConfig | Configurable (`gemini-4-carbon`) |
+| `run_code` | codeExecution tool | Configurable (`gemini-4-carbon`) |
+| `fetch_url` | urlContext tool | Configurable (`gemini-4-carbon`) |
+| `analyze_image` | Vision (inlineData) | Configurable (`gemini-4-carbon`) |
+| `upload_file` | Files API + generateContent | Configurable (`gemini-4-carbon`) |
+| `google_maps` | Google Maps grounding | Configurable (`gemini-4-carbon`) |
+| `generate_image` | Image generation | `gemini-nano-banana-2.1` |
+| `edit_image` | Image editing | `gemini-nano-banana-2.1` |
 
 ---
 
@@ -393,12 +393,16 @@ If not listed, follow Step 3 to install it.
 
 1. **Verify your API key** is valid at [Google AI Studio](https://makersuite.google.com/app/apikey)
 
-2. **Check Node.js version** (needs 18+):
+2. **Check Node.js version** (needs 22+):
    ```text
    node --version
    ```
 
 3. **Ensure the server was built** — if `dist/index.js` is missing, run `npm install` again
+
+### "Prepaid credits are depleted" (HTTP 402)
+
+Your Google AI Studio project has run out of prepay credit, so every generation call fails. Listing models still works, which can make it look like the key is fine. Top up at [ai.studio/projects](https://ai.studio/projects).
 
 ### Connection Errors
 
@@ -408,7 +412,7 @@ If not listed, follow Step 3 to install it.
 
 ### Timeout Errors
 
-- Thinking and search tools use extended timeouts (3-5x base)
+- Thinking and search tools use extended timeouts (3-5x base), and `gemini-4-carbon` gets a further 3x (up to 15 minutes at the default)
 - Increase `GEMINI_TIMEOUT` environment variable for slow connections
 
 ### View Current Configuration

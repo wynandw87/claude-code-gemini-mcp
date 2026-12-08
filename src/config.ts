@@ -7,37 +7,52 @@ export interface Config {
   maxFileBytes: number;
 }
 
-export const DEFAULT_TEXT_MODEL = 'gemini-3.1-pro-preview';
-export const DEFAULT_IMAGE_MODEL = 'gemini-3.1-flash-image';
+export const DEFAULT_TEXT_MODEL = 'gemini-4-carbon';
+export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
 
 // Gemini's Files API caps uploads at 48MB. Also used as the ceiling for images
 // read into memory, since every byte is base64-encoded into a second buffer.
 export const MAX_FILE_BYTES = 48 * 1024 * 1024;
 
-// Floating aliases Google repoints as models ship. Verified 2026-07-21 to
-// resolve to: pro -> gemini-3.1-pro-preview, flash -> gemini-3.5-flash,
-// flash-lite -> gemini-3.1-flash-lite. All Gemini 3.x, hence thinkingLevel.
+// Floating aliases Google repoints as models ship. Google does not document
+// their targets; on 2026-12-08 they resolved to: pro -> gemini-3.1-pro-preview,
+// flash -> gemini-3.8-flash, flash-lite -> gemini-3.5-flash-lite. All resolve to models that take thinkingLevel.
+// v1beta only: the SDK's v1 default does not serve them (see gemini-client).
 export const LATEST_ALIASES = [
   'gemini-pro-latest',
   'gemini-flash-latest',
   'gemini-flash-lite-latest'
 ] as const;
 
+// Reviewed 2026-12-08 against models.list and the deprecations page. Ids Google
+// has shut down or now silently routes to another model (gemini-2.5-pro/flash,
+// gemini-3-flash-preview, gemini-3.5-flash, gemini-3.7-flash, gemini-4-argon)
+// are deliberately absent.
 export const TEXT_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.5-pro',
-  'gemini-3-flash-preview',
+  'gemini-4-carbon',        // strongest reasoning (Pro tier), paid only
+  'gemini-4-neon',          // near-frontier, faster than Carbon, paid only
+  'gemini-4-hydrogen',      // Google's general default; free tier available
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-3.5-flash-lite',  // fastest / cheapest
   'gemini-3.1-pro-preview',
-  'gemini-3.1-flash-lite',
-  'gemini-3.5-flash',
+  'gemini-3.1-flash-lite',  // shutdown 2027-05-07
   ...LATEST_ALIASES
 ] as const;
 
-// Nano Banana 2 — native 512 output and narrow aspect ratios.
+// Nano Banana 2.1 — recommended default. 1K/2K/4K, narrow ratios, search grounding.
+// Image capabilities below were verified against the live API on 2026-12-08.
+export const NANO_BANANA_2_1_MODELS = ['gemini-nano-banana-2.1'] as const;
+
+// Nano Banana 2 — deprecated (replacement: 2.1), still served. Only model with 512 output;
+// narrow ratios and search grounding.
 export const NANO_BANANA_2_MODELS = [
   'gemini-3.1-flash-image',
   'gemini-3.1-flash-image-preview'
 ] as const;
+
+// Nano Banana 2 Lite — fastest and cheapest. 1K only, narrow ratios, no grounding.
+export const NANO_BANANA_2_LITE_MODELS = ['gemini-3.1-flash-lite-image'] as const;
 
 // Nano Banana Pro — thinking output, Google Search grounding, highest quality.
 export const NANO_BANANA_PRO_MODELS = [
@@ -46,22 +61,13 @@ export const NANO_BANANA_PRO_MODELS = [
   'nano-banana-pro-preview'
 ] as const;
 
-export const IMAGEN_MODELS = [
-  'imagen-4.0-generate-001',
-  'imagen-4.0-fast-generate-001',
-  'imagen-4.0-ultra-generate-001'
-] as const;
-
-// Gemini image models accept reference images and inline editing; Imagen does not.
-export const GEMINI_IMAGE_MODELS = [
-  'gemini-2.5-flash-image',
-  ...NANO_BANANA_2_MODELS,
-  ...NANO_BANANA_PRO_MODELS
-] as const;
-
+// Every image model is a Gemini model now: Imagen 4 was shut down 2026-08-17.
 export const IMAGE_CAPABLE_MODELS = [
-  ...GEMINI_IMAGE_MODELS,
-  ...IMAGEN_MODELS
+  ...NANO_BANANA_2_1_MODELS,
+  ...NANO_BANANA_2_MODELS,
+  ...NANO_BANANA_2_LITE_MODELS,
+  ...NANO_BANANA_PRO_MODELS,
+  'gemini-2.5-flash-image'  // shutdown 2027-03-15
 ] as const;
 
 export const SUPPORTED_MODELS = [
@@ -69,14 +75,11 @@ export const SUPPORTED_MODELS = [
   ...IMAGE_CAPABLE_MODELS
 ] as const;
 
-// Back-compat alias — prefer isNanoBananaProModel() for checks.
-export const NANO_BANANA_PRO_MODEL = 'gemini-3-pro-image';
-
 export const STANDARD_ASPECT_RATIOS = [
   '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'
 ] as const;
 
-// Narrow formats are Nano Banana 2 only.
+// Narrow formats: Nano Banana 2, 2.1 and 2 Lite (not Pro or 2.5).
 export const NARROW_ASPECT_RATIOS = ['1:4', '4:1', '1:8', '8:1'] as const;
 
 export const ALL_ASPECT_RATIOS = [
@@ -91,60 +94,114 @@ export const ALL_RESOLUTIONS = [
   ...STANDARD_RESOLUTIONS
 ] as const;
 
+export const THINKING_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh'] as const;
+export type ThinkingLevelName = (typeof THINKING_LEVELS)[number];
+
 const GEMINI_VERSION_RE = /^gemini-(\d+)(?:\.(\d+))?-/;
 
+function inList(list: readonly string[], model: string): boolean {
+  return list.includes(model);
+}
+
 /**
- * Gemini 3.x and newer take `thinkingLevel`; 2.5 and older take `thinkingBudget`.
- * Derived from the version in the model id rather than a hardcoded list, so new
- * releases (gemini-3.5-flash, gemini-4-*) route correctly without a code change.
- * The `-latest` aliases carry no version in their id, so they are listed
- * explicitly — all three currently point at Gemini 3.x.
+ * Gemini 3.x and newer take `thinkingLevel`; 2.5 and older took `thinkingBudget`,
+ * which Google no longer documents. Derived from the version in the model id so
+ * new releases route correctly without a code change. The `-latest` aliases
+ * carry no version, so they are listed explicitly.
  */
 export function usesThinkingLevel(model: string): boolean {
-  if ((LATEST_ALIASES as readonly string[]).includes(model)) {
+  if (inList(LATEST_ALIASES, model)) {
     return true;
   }
   const match = GEMINI_VERSION_RE.exec(model);
   return match ? Number(match[1]) >= 3 : false;
 }
 
-/** Gemini 3.1 Pro rejects thinkingLevel 'minimal'; callers get bumped to 'low'. */
+/**
+ * 'minimal' is rejected by 3.1 Pro, 3.8 Flash and every Gemini 4 model, and by
+ * the pro/flash aliases, which on 2026-12-08 resolved to 3.1 Pro and 3.8 Flash.
+ * The client also retries on the API's own rejection in case this goes stale.
+ */
 export function rejectsMinimalThinking(model: string): boolean {
-  return /3\.1-pro/.test(model) || model === 'gemini-pro-latest';
+  return (
+    /3\.1-pro|3\.8-flash/.test(model) ||
+    /^gemini-([4-9]|\d{2,})-/.test(model) ||
+    model === 'gemini-pro-latest' ||
+    model === 'gemini-flash-latest'
+  );
+}
+
+/** 'xhigh' exists only on Gemini 4 Neon and Hydrogen. */
+export function supportsXHighThinking(model: string): boolean {
+  return /^gemini-4-(neon|hydrogen)/.test(model);
+}
+
+/**
+ * Clamps a requested thinking level to one the model accepts, so a request for
+ * a level the model lacks degrades to its nearest neighbour instead of failing
+ * with a 400. Callers report the adjustment back to the user.
+ */
+export function effectiveThinkingLevel(model: string, requested: ThinkingLevelName): ThinkingLevelName {
+  if (requested === 'minimal' && rejectsMinimalThinking(model)) {
+    return 'low';
+  }
+  if (requested === 'xhigh' && !supportsXHighThinking(model)) {
+    return 'high';
+  }
+  return requested;
+}
+
+/**
+ * Carbon (and the pro alias, which may point at it) can think for many minutes;
+ * Google recommends HTTP timeouts of 15 minutes or more for it.
+ */
+export function isSlowReasoningModel(model: string): boolean {
+  return /^gemini-4-(carbon|argon)/.test(model) || model === 'gemini-pro-latest';
 }
 
 export function isNanoBananaProModel(model: string): boolean {
-  return (NANO_BANANA_PRO_MODELS as readonly string[]).includes(model);
+  return inList(NANO_BANANA_PRO_MODELS, model);
 }
 
 export function isNanoBanana2Model(model: string): boolean {
-  return (NANO_BANANA_2_MODELS as readonly string[]).includes(model);
-}
-
-export function isImagenModel(model: string): boolean {
-  return model.startsWith('imagen-');
+  return inList(NANO_BANANA_2_MODELS, model);
 }
 
 export function isImageCapableModel(model: string): boolean {
-  return (IMAGE_CAPABLE_MODELS as readonly string[]).includes(model);
+  return inList(IMAGE_CAPABLE_MODELS, model);
 }
 
 export function isTextModel(model: string): boolean {
-  return (TEXT_MODELS as readonly string[]).includes(model);
+  return inList(TEXT_MODELS, model);
 }
 
 export function isSupportedModel(model: string): boolean {
-  return (SUPPORTED_MODELS as readonly string[]).includes(model);
+  return inList(SUPPORTED_MODELS, model);
 }
 
-/** Reference images are supported by every Gemini image model, but not by Imagen. */
-export function supportsReferenceImages(model: string): boolean {
-  return (GEMINI_IMAGE_MODELS as readonly string[]).includes(model);
-}
-
-/** Google Search grounding during image generation is Nano Banana Pro only. */
+/** Google Search grounding during image generation: Nano Banana Pro, 2.1 and 2. */
 export function supportsSearchGrounding(model: string): boolean {
-  return isNanoBananaProModel(model);
+  return (
+    isNanoBananaProModel(model) ||
+    isNanoBanana2Model(model) ||
+    inList(NANO_BANANA_2_1_MODELS, model)
+  );
+}
+
+const NARROW_RATIO_MODELS = [
+  ...NANO_BANANA_2_1_MODELS,
+  ...NANO_BANANA_2_MODELS,
+  ...NANO_BANANA_2_LITE_MODELS
+] as const;
+
+function supportsNarrowAspectRatios(model: string): boolean {
+  return inList(NARROW_RATIO_MODELS, model);
+}
+
+function supportedResolutions(model: string): readonly string[] {
+  if (inList(NANO_BANANA_2_LITE_MODELS, model)) return ['1K'];
+  if (isNanoBanana2Model(model)) return ALL_RESOLUTIONS;
+  return STANDARD_RESOLUTIONS;
 }
 
 const UNLISTED_HINT =
@@ -187,44 +244,36 @@ export function assertImageOptions(
   opts: {
     aspectRatio?: string;
     resolution?: string;
-    referenceImages?: boolean;
     searchGrounding?: boolean;
     allowUnlisted?: boolean;
   }
 ): void {
-  if (opts.allowUnlisted) {
+  if (opts.allowUnlisted && !isImageCapableModel(model)) {
     return;
   }
 
-  if (opts.resolution === '512' && !isNanoBanana2Model(model)) {
+  const resolutions = supportedResolutions(model);
+  if (opts.resolution && !resolutions.includes(opts.resolution)) {
     throw new Error(
-      `Resolution "512" is only supported by Nano Banana 2 (${NANO_BANANA_2_MODELS.join(', ')}); ` +
-        `"${model}" supports ${STANDARD_RESOLUTIONS.join(', ')}.`
+      `Resolution "${opts.resolution}" is not supported by "${model}"; it supports ${resolutions.join(', ')}.`
     );
   }
 
   if (
     opts.aspectRatio &&
-    (NARROW_ASPECT_RATIOS as readonly string[]).includes(opts.aspectRatio) &&
-    !isNanoBanana2Model(model)
+    inList(NARROW_ASPECT_RATIOS, opts.aspectRatio) &&
+    !supportsNarrowAspectRatios(model)
   ) {
     throw new Error(
-      `Aspect ratio "${opts.aspectRatio}" is only supported by Nano Banana 2 ` +
-        `(${NANO_BANANA_2_MODELS.join(', ')}); "${model}" supports ${STANDARD_ASPECT_RATIOS.join(', ')}.`
-    );
-  }
-
-  if (opts.referenceImages && !supportsReferenceImages(model)) {
-    throw new Error(
-      `Model "${model}" does not accept reference images. Use a Gemini image model ` +
-        `(${GEMINI_IMAGE_MODELS.join(', ')}).`
+      `Aspect ratio "${opts.aspectRatio}" is only supported by ${NARROW_RATIO_MODELS.join(', ')}; ` +
+        `"${model}" supports ${STANDARD_ASPECT_RATIOS.join(', ')}.`
     );
   }
 
   if (opts.searchGrounding && !supportsSearchGrounding(model)) {
     throw new Error(
-      `Google Search grounding during image generation is Nano Banana Pro only ` +
-        `(${NANO_BANANA_PRO_MODELS.join(', ')}); "${model}" does not support it.`
+      `Google Search grounding during image generation needs Nano Banana 2.1, 2 or Pro; ` +
+        `"${model}" does not support it.`
     );
   }
 }

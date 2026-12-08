@@ -15,7 +15,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import {
   loadConfig, assertSupportedModel, assertImageOptions,
-  ALL_ASPECT_RATIOS, ALL_RESOLUTIONS, MAX_FILE_BYTES,
+  ALL_ASPECT_RATIOS, ALL_RESOLUTIONS, MAX_FILE_BYTES, THINKING_LEVELS,
   DEFAULT_TEXT_MODEL, DEFAULT_IMAGE_MODEL
 } from './config.js';
 import { createGeminiClient } from './gemini-client.js';
@@ -89,7 +89,7 @@ async function main() {
           },
           {
             name: 'brainstorm',
-            description: 'Creative ideation and brainstorming assistant using Gemini 3.1 Pro for cutting-edge reasoning',
+            description: 'Creative ideation and brainstorming assistant using Gemini 4 Carbon for cutting-edge reasoning',
             inputSchema: {
               type: 'object',
               properties: {
@@ -103,7 +103,7 @@ async function main() {
           },
           {
             name: 'code_review',
-            description: 'Thorough code analysis and review using Gemini 3.1 Pro for high-quality analysis',
+            description: 'Thorough code analysis and review using Gemini 4 Carbon for high-quality analysis',
             inputSchema: {
               type: 'object',
               properties: {
@@ -117,7 +117,7 @@ async function main() {
           },
           {
             name: 'explain',
-            description: 'Clear explanations of concepts, code, or technical topics using Gemini 3.1 Pro',
+            description: 'Clear explanations of concepts, code, or technical topics using Gemini 4 Carbon',
             inputSchema: {
               type: 'object',
               properties: {
@@ -131,7 +131,7 @@ async function main() {
           },
           {
             name: 'generate_image',
-            description: 'Generate images using Gemini or Imagen models. Returns the image inline and optionally saves to disk. Use gemini-3-pro-image (Nano Banana Pro) for professional assets, high-fidelity text rendering, and complex multi-reference compositions. Use gemini-3.1-flash-image (Nano Banana 2) for an efficient default.',
+            description: 'Generate images using Gemini (Nano Banana) image models. Returns the image inline and optionally saves to disk. Defaults to gemini-nano-banana-2.1 (Nano Banana 2.1), a strong general default with search grounding and up to 4K. Use gemini-3-pro-image (Nano Banana Pro) for professional assets, high-fidelity text rendering, and complex multi-reference compositions; gemini-3.1-flash-lite-image (Nano Banana 2 Lite) for the fastest, cheapest 1K drafts.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -141,7 +141,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model to use (optional, defaults to "${DEFAULT_IMAGE_MODEL}"). Options: gemini-2.5-flash-image (Nano Banana - fast), gemini-3.1-flash-image (Nano Banana 2 - efficient default), gemini-3-pro-image (Nano Banana Pro - highest quality, thinking, search grounding, multi-reference), imagen-4.0-generate-001, imagen-4.0-fast-generate-001, imagen-4.0-ultra-generate-001`
+                  description: `Model to use (optional, defaults to "${DEFAULT_IMAGE_MODEL}"). Options: gemini-nano-banana-2.1 (Nano Banana 2.1 - default, search grounding, narrow ratios), gemini-3-pro-image (Nano Banana Pro - highest quality, thinking, search grounding), gemini-3.1-flash-lite-image (Nano Banana 2 Lite - fastest/cheapest, 1K only, no search grounding), gemini-3.1-flash-image (Nano Banana 2 - deprecated, only model with 512 output), gemini-2.5-flash-image (Nano Banana - shuts down 2027-03-15)`
                 },
                 aspect_ratio: {
                   type: 'string',
@@ -150,17 +150,17 @@ async function main() {
                 },
                 resolution: {
                   type: 'string',
-                  description: 'Image resolution. "512" is Nano Banana 2 only (fastest); "1K"/"2K"/"4K" supported by all Gemini image models.',
+                  description: 'Image resolution. "1K"/"2K"/"4K" on most models; Nano Banana 2 Lite is 1K only; "512" is Nano Banana 2 (gemini-3.1-flash-image) only.',
                   enum: [...ALL_RESOLUTIONS]
                 },
                 use_search_grounding: {
                   type: 'boolean',
-                  description: 'Enable Google Search grounding for reference-accurate generation (Nano Banana Pro only). Useful for real landmarks, products, or factual imagery.'
+                  description: 'Enable Google Search grounding for reference-accurate generation (Nano Banana 2.1, 2 and Pro; not Lite or 2.5). Useful for real landmarks, products, or factual imagery.'
                 },
                 reference_image_paths: {
                   type: 'array',
                   items: { type: 'string' },
-                  description: 'Absolute paths to reference images (up to 14) for style/content guidance (Gemini image models only — not Imagen)',
+                  description: 'Absolute paths to reference images (up to 14) for style/content guidance',
                   minItems: 1,
                   maxItems: 14
                 },
@@ -197,7 +197,7 @@ async function main() {
                 },
                 resolution: {
                   type: 'string',
-                  description: 'Image resolution. "512" is Nano Banana 2 only; "1K"/"2K"/"4K" supported by all Gemini image models.',
+                  description: 'Image resolution. "1K"/"2K"/"4K" on most models; Nano Banana 2 Lite is 1K only; "512" is Nano Banana 2 (gemini-3.1-flash-image) only.',
                   enum: [...ALL_RESOLUTIONS]
                 },
                 save_path: {
@@ -238,16 +238,12 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL). All Gemini 2.5 and 3.x models support thinking.`
+                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL). All supported text models think.`
                 },
                 thinking_level: {
                   type: 'string',
-                  description: 'Thinking intensity (Gemini 3.x models): "minimal" (Flash/Flash-Lite only — silently bumped to "low" on Pro), "low", "medium", "high" (default).',
-                  enum: ['minimal', 'low', 'medium', 'high']
-                },
-                thinking_budget: {
-                  type: 'number',
-                  description: 'Token budget for thinking (Gemini 2.5 models only). Default: 8192. Use -1 for automatic.'
+                  description: 'Thinking intensity: "minimal", "low", "medium", "high" (default), "xhigh". "xhigh" exists only on gemini-4-neon and gemini-4-hydrogen (others use "high"); "minimal" is unavailable on Gemini 4, 3.8 Flash and 3.1 Pro (they use "low"). Any adjustment is noted in the response.',
+                  enum: [...THINKING_LEVELS]
                 }
               },
               required: ['prompt']
@@ -535,7 +531,6 @@ async function main() {
             assertImageOptions(model, {
               aspectRatio: input.aspect_ratio,
               resolution: input.resolution,
-              referenceImages: !!input.reference_image_paths?.length,
               searchGrounding: input.use_search_grounding,
               allowUnlisted: config.allowUnlistedModels
             });
@@ -694,15 +689,13 @@ async function main() {
             const schema = z.object({
               prompt: z.string().min(1),
               model: z.string().optional(),
-              thinking_level: z.enum(['minimal', 'low', 'medium', 'high']).optional(),
-              thinking_budget: z.number().optional()
+              thinking_level: z.enum(THINKING_LEVELS).optional()
             });
             const input = schema.parse(args);
             const model = resolveModel(input.model);
 
             const result = await client.generateWithThinking(model, input.prompt, {
-              thinkingLevel: input.thinking_level,
-              thinkingBudget: input.thinking_budget
+              thinkingLevel: input.thinking_level
             });
 
             let responseText = '';
@@ -712,6 +705,10 @@ async function main() {
             responseText += result.text;
             if (result.thinkingTokens) {
               responseText += `\n\n---\n*Thinking tokens used: ${result.thinkingTokens}*`;
+            }
+            if (result.thinkingLevelAdjusted) {
+              const { requested, used } = result.thinkingLevelAdjusted;
+              responseText += `\n*Thinking level "${requested}" is not available on ${model}; used "${used}".*`;
             }
             responseText += modelFooter(result.modelVersion, model);
 

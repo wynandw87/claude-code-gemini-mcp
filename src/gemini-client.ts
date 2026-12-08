@@ -1,7 +1,8 @@
 import { GoogleGenAI, type Part } from '@google/genai';
 import * as path from 'path';
 import {
-  Config, isImagenModel, isNanoBananaProModel, rejectsMinimalThinking, usesThinkingLevel
+  Config, effectiveThinkingLevel, isNanoBananaProModel, isSlowReasoningModel,
+  supportsSearchGrounding, usesThinkingLevel, type ThinkingLevelName
 } from './config.js';
 
 export interface ImageResult {
@@ -32,6 +33,8 @@ export interface ThinkingResponse {
   text: string;
   thinking: string;
   thinkingTokens?: number;
+  /** Set when the requested level was clamped to one the model accepts. */
+  thinkingLevelAdjusted?: { requested: string; used: string };
   modelVersion?: string;
 }
 
@@ -71,12 +74,20 @@ export interface AnalyzeResponse {
   modelVersion?: string;
 }
 
+// The level to fall back to when the API rejects a thinking level as unsupported.
+const UNSUPPORTED_LEVEL_FALLBACK: Record<string, ThinkingLevelName> = {
+  minimal: 'low',
+  xhigh: 'high'
+};
+
 export class GeminiClient {
   private ai: GoogleGenAI;
   private timeout: number;
 
   constructor(config: Config) {
-    this.ai = new GoogleGenAI({ apiKey: config.apiKey });
+    // SDK v3 defaults to the v1 API, which does not serve the -latest aliases
+    // or -preview models. Pin v1beta so every id in config.ts keeps resolving.
+    this.ai = new GoogleGenAI({ apiKey: config.apiKey, apiVersion: 'v1beta' });
     this.timeout = config.timeout;
   }
 
@@ -85,12 +96,16 @@ export class GeminiClient {
    * settles. Without the clear, every successful call would leave a live timer
    * holding its closure for up to timeout * multiplier ms after the response.
    */
-  private withTimeout<T>(operation: () => Promise<T>, multiplier = 1): Promise<T> {
+  private withTimeout<T>(operation: () => Promise<T>, multiplier = 1, model?: string): Promise<T> {
+    // Long-thinking models get 3x on top of the per-call multiplier: with the
+    // default 60s that is 9 min for plain calls and 15 min for thinking calls,
+    // in line with Google's guidance for Gemini 4 Carbon.
+    const scale = model && isSlowReasoningModel(model) ? 3 : 1;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () => reject(new Error('Request timeout')),
-        this.timeout * multiplier
+        this.timeout * multiplier * scale
       );
     });
     return Promise.race([operation(), timeout]).finally(() => clearTimeout(timer));
@@ -108,7 +123,7 @@ export class GeminiClient {
         model,
         contents: prompt,
         config: systemPrompt ? { systemInstruction: systemPrompt } : undefined
-      }), 3);
+      }), 3, model);
 
       return { text: response.text ?? '', modelVersion: (response as any).modelVersion };
     } catch (error: any) {
@@ -127,10 +142,6 @@ export class GeminiClient {
       referenceImages?: Array<{ data: string; mimeType: string }>;
     }
   ): Promise<GenerateImageResponse> {
-    if (isImagenModel(model)) {
-      return this.generateWithImagen(model, prompt, options);
-    }
-
     return this.generateWithGemini(model, prompt, options);
   }
 
@@ -166,7 +177,7 @@ export class GeminiClient {
               }
             : {})
         }
-      }), 3);
+      }), 3, model);
 
       return this.extractImageResponse(response);
     } catch (error: any) {
@@ -189,7 +200,7 @@ export class GeminiClient {
           systemInstruction: options?.systemPrompt,
           tools: [{ googleSearch: {} }]
         }
-      }), 3);
+      }), 3, model);
 
       return this.extractSearchResponse(response);
     } catch (error: any) {
@@ -202,8 +213,7 @@ export class GeminiClient {
     prompt: string,
     options?: {
       systemPrompt?: string;
-      thinkingBudget?: number;
-      thinkingLevel?: string;
+      thinkingLevel?: ThinkingLevelName;
     }
   ): Promise<ThinkingResponse> {
     try {
@@ -211,27 +221,44 @@ export class GeminiClient {
         includeThoughts: true,
       };
 
+      let thinkingLevelAdjusted: ThinkingResponse['thinkingLevelAdjusted'];
+      // Models without thinkingLevel (pre-3.x ids passed via
+      // GEMINI_ALLOW_UNLISTED_MODELS) get just includeThoughts and their own default.
+      let requested: ThinkingLevelName | undefined;
       if (usesThinkingLevel(model)) {
-        let level = (options?.thinkingLevel || 'high').toLowerCase();
-        // Gemini 3.1 Pro does not support 'minimal' — silently bump to 'low'.
-        if (level === 'minimal' && rejectsMinimalThinking(model)) {
-          level = 'low';
-        }
-        thinkingConfig.thinkingLevel = level;
-      } else {
-        thinkingConfig.thinkingBudget = options?.thinkingBudget ?? 8192;
+        requested = options?.thinkingLevel ?? 'high';
+        thinkingConfig.thinkingLevel = effectiveThinkingLevel(model, requested);
       }
 
-      const response = await this.withTimeout(() => this.ai.models.generateContent({
+      const send = () => this.withTimeout(() => this.ai.models.generateContent({
         model,
         contents: prompt,
         config: {
           systemInstruction: options?.systemPrompt,
           thinkingConfig
         }
-      }), 5);
+      }), 5, model);
 
-      return this.extractThinkingResponse(response);
+      let response;
+      try {
+        response = await send();
+      } catch (error: any) {
+        // The static rules in config.ts can go stale (the -latest aliases are
+        // repointed without notice), so if the API still rejects the level,
+        // retry once one step toward the middle of the range.
+        const fallback = UNSUPPORTED_LEVEL_FALLBACK[thinkingConfig.thinkingLevel];
+        if (error?.status !== 400 || !fallback || !/thinking level/i.test(error?.message ?? '')) {
+          throw error;
+        }
+        thinkingConfig.thinkingLevel = fallback;
+        response = await send();
+      }
+
+      if (requested && thinkingConfig.thinkingLevel !== requested) {
+        thinkingLevelAdjusted = { requested, used: thinkingConfig.thinkingLevel };
+      }
+
+      return { ...this.extractThinkingResponse(response), thinkingLevelAdjusted };
     } catch (error: any) {
       throw this.handleError(error);
     }
@@ -250,7 +277,7 @@ export class GeminiClient {
           systemInstruction: systemPrompt,
           tools: [{ codeExecution: {} }]
         }
-      }), 3);
+      }), 3, model);
 
       return this.extractCodeExecutionResponse(response);
     } catch (error: any) {
@@ -274,7 +301,7 @@ export class GeminiClient {
           systemInstruction: systemPrompt,
           tools: [{ urlContext: {} }]
         }
-      }), 3);
+      }), 3, model);
 
       return this.extractUrlContextResponse(response);
     } catch (error: any) {
@@ -297,7 +324,7 @@ export class GeminiClient {
       const response = await this.withTimeout(() => this.ai.models.generateContent({
         model,
         contents
-      }), 2);
+      }), 2, model);
 
       return { text: response.text ?? '', modelVersion: (response as any).modelVersion };
     } catch (error: any) {
@@ -355,7 +382,7 @@ export class GeminiClient {
       const response = await this.withTimeout(() => this.ai.models.generateContent({
         model,
         contents
-      }), 3);
+      }), 3, model);
 
       return {
         text: response.text ?? '',
@@ -408,7 +435,7 @@ export class GeminiClient {
         model,
         contents: prompt,
         config
-      }), 3);
+      }), 3, model);
 
       return this.extractMapsResponse(response);
     } catch (error: any) {
@@ -455,71 +482,19 @@ export class GeminiClient {
         };
       }
 
-      // Google Search grounding (Nano Banana Pro only)
-      if (options?.useSearchGrounding && isProModel) {
+      // Google Search grounding (Nano Banana 2.1, 2 and Pro)
+      if (options?.useSearchGrounding && supportsSearchGrounding(model)) {
         config.tools = [{ googleSearch: {} }];
       }
 
       const timeoutMultiplier = isProModel ? 5 : 3;
       const response = await this.withTimeout(
         () => this.ai.models.generateContent({ model, contents, config }),
-        timeoutMultiplier
+        timeoutMultiplier,
+        model
       );
 
       return this.extractImageResponse(response);
-    } catch (error: any) {
-      throw this.handleError(error);
-    }
-  }
-
-  private async generateWithImagen(
-    model: string,
-    prompt: string,
-    options?: {
-      aspectRatio?: string;
-      resolution?: string;
-      useSearchGrounding?: boolean;
-      referenceImages?: Array<{ data: string; mimeType: string }>;
-    }
-  ): Promise<GenerateImageResponse> {
-    // Imagen's predict endpoint accepts neither reference images nor search
-    // grounding. Fail loudly rather than returning a plausible image that
-    // silently ignored them.
-    if (options?.referenceImages?.length) {
-      throw new Error(
-        `Model "${model}" does not accept reference images. Use a Gemini image model instead.`
-      );
-    }
-    if (options?.useSearchGrounding) {
-      throw new Error(
-        `Model "${model}" does not support Google Search grounding. Use Nano Banana Pro instead.`
-      );
-    }
-
-    try {
-      const response = await this.withTimeout(() => this.ai.models.generateImages({
-        model,
-        prompt,
-        config: {
-          numberOfImages: 1,
-          ...(options?.aspectRatio && { aspectRatio: options.aspectRatio }),
-          ...(options?.resolution && { imageSize: options.resolution })
-        }
-      }), 3);
-
-      const images: ImageResult[] = [];
-      if (response.generatedImages) {
-        for (const img of response.generatedImages) {
-          if (img.image?.imageBytes) {
-            images.push({
-              data: img.image.imageBytes,
-              mimeType: img.image.mimeType || 'image/png'
-            });
-          }
-        }
-      }
-
-      return { images };
     } catch (error: any) {
       throw this.handleError(error);
     }
@@ -535,7 +510,7 @@ export class GeminiClient {
 
     for (const part of parts) {
       if (part.thought && part.text) {
-        // Thinking output from Nano Banana Pro
+        // Thinking output (Nano Banana Pro / 2.1)
         result.thinking = (result.thinking || '') + part.text;
       } else if (part.text) {
         result.text = (result.text || '') + part.text;
@@ -700,17 +675,35 @@ export class GeminiClient {
 
   private handleError(error: any): Error {
     if (error.message === 'Request timeout') {
-      return new Error('Gemini API request timed out. Please try again.');
+      return new Error('Gemini API request timed out. Please try again, or raise GEMINI_TIMEOUT.');
     }
-    if (error.status === 401 || error.status === 403) {
-      return new Error(
-        'Invalid Gemini API key. Please check your GEMINI_API_KEY environment variable.'
-      );
-    }
-    if (error.status === 429) {
-      return new Error(
-        'Gemini API rate limit exceeded. Please wait a moment and try again.'
-      );
+    // The SDK throws ApiError with the HTTP status; Google's own message is
+    // the most specific explanation, so keep it alongside our hint.
+    const detail = error.message ? ` (${error.message})` : '';
+    switch (error.status) {
+      case 401:
+        return new Error(
+          'Invalid Gemini API key. Please check your GEMINI_API_KEY environment variable.' + detail
+        );
+      case 402:
+        return new Error(
+          'Gemini API prepaid credits are depleted. Top up the project at ' +
+            'https://ai.studio/projects — retrying will not help until then.'
+        );
+      case 403:
+        // No longer just a bad key: also free-tier verification, leaked-key
+        // blocks, and models the project has no access to.
+        return new Error(`Gemini API refused the request (403)${detail}`);
+      case 404:
+        return new Error(
+          `Gemini model or resource not found (404) — the model may have been shut down${detail}`
+        );
+      case 429:
+        return new Error('Gemini API rate limit or quota exceeded. Please wait and try again.' + detail);
+      case 500:
+      case 503:
+      case 529:
+        return new Error(`Gemini API is overloaded or unavailable (${error.status}). Please try again shortly.`);
     }
     if (
       error.message?.includes('SAFETY') ||

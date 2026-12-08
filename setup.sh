@@ -37,8 +37,8 @@ fi
 NODE_VERSION=$(node -v | sed 's/v//')
 MAJOR=$(echo $NODE_VERSION | cut -d. -f1)
 
-if [ "$MAJOR" -lt 18 ]; then
-    echo -e "${RED}Node.js 18+ is required. Found: v$NODE_VERSION${NC}"
+if [ "$MAJOR" -lt 22 ]; then
+    echo -e "${RED}Node.js 22+ is required. Found: v$NODE_VERSION${NC}"
     exit 1
 fi
 echo -e "${GREEN}✓ Node.js v$NODE_VERSION found${NC}"
