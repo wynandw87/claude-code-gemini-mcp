@@ -51,7 +51,8 @@ try {
 
 # Get the directory where this script is located
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$serverPath = Join-Path $scriptDir "dist" "index.js"
+# Nested Join-Path: Windows PowerShell 5.1 takes only one child path
+$serverPath = Join-Path (Join-Path $scriptDir "dist") "index.js"
 
 # Install dependencies and build
 Write-Host ""
@@ -77,13 +78,19 @@ Write-Host "Server built successfully" -ForegroundColor Green
 Write-Host ""
 Write-Host "Configuring Claude Code..." -ForegroundColor Yellow
 try {
-    claude mcp remove gemini 2>$null
+    claude mcp remove gemini -s user 2>$null
 } catch {
     # Ignore if not exists
 }
 
-# Add MCP server with user scope and API key as environment variable
-claude mcp add -s user gemini -e "GEMINI_API_KEY=$ApiKey" -- node $serverPath
+# Add MCP server with user scope and API key as environment variable.
+# '--' must be quoted: unquoted, PowerShell consumes it as its own
+# end-of-parameters marker and claude never sees the separator.
+claude mcp add -s user gemini -e "GEMINI_API_KEY=$ApiKey" '--' node $serverPath
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Failed to register the server with Claude Code (exit code $LASTEXITCODE)." -ForegroundColor Red
+    exit 1
+}
 
 Write-Host ""
 Write-Host "Setup complete!" -ForegroundColor Green

@@ -12,7 +12,8 @@
     "start": "node dist/index.js",
     "prepare": "npm run build",
     "postinstall": "node scripts/postinstall.js",
-    "install:claude": "node scripts/install-claude-code.js"
+    "install:claude": "node scripts/install-claude-code.js",
+    "postprepare": "node scripts/postinstall.js --after-build"
   },
   "keywords": [
     "mcp",
@@ -42,7 +43,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "scripts"
   ],
   "dependencies": {
     "@google/genai": "^3.8.0",

@@ -1,86 +1,91 @@
 #!/usr/bin/env node
 
 /**
- * Helper script to install Gemini MCP Server in Claude Code
- * This automates the configuration process
+ * Registers the Gemini MCP server with Claude Code at user scope, so the tools
+ * are available in every project (the default local scope would tie them to
+ * this repository's directory).
  */
 
 import { fileURLToPath } from 'url';
 import { dirname, join, resolve } from 'path';
 import { existsSync } from 'fs';
-import { execSync } from 'child_process';
+import { execFileSync } from 'child_process';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const serverPath = join(root, 'dist', 'index.js').replace(/\\/g, '/');
+const apiKey = process.env.GEMINI_API_KEY;
+
+// Arguments are passed as an array (no shell), so the key is never parsed by a
+// shell, and errors are reported without echoing the command line, which would
+// print the key.
+function claude(args, options = {}) {
+  return execFileSync('claude', args, {
+    encoding: 'utf-8',
+    shell: process.platform === 'win32', // claude is a .cmd shim on Windows
+    ...options
+  });
+}
+
+function redact(text) {
+  return apiKey ? String(text).split(apiKey).join('***') : String(text);
+}
 
 console.log('🚀 Installing Gemini MCP Server for Claude Code\n');
 
-// Check if Claude Code CLI is available
 try {
-  execSync('claude --version', { stdio: 'ignore' });
-} catch (error) {
-  console.error('❌ Error: Claude Code CLI not found');
-  console.error('   Please install Claude Code first: https://claude.ai/claude-code\n');
+  claude(['--version'], { stdio: 'ignore' });
+} catch {
+  console.error('❌ Claude Code CLI not found. Install it first: https://claude.com/claude-code\n');
   process.exit(1);
 }
 
-// Determine the path to the server
-const distPath = join(__dirname, '..', 'dist', 'index.js');
-const absolutePath = resolve(distPath);
-
-if (!existsSync(absolutePath)) {
-  console.error('❌ Error: Server build files not found');
-  console.error('   Please run: npm run build\n');
+if (!existsSync(serverPath)) {
+  console.error('❌ Server build files not found. Run: npm run build\n');
   process.exit(1);
 }
 
-console.log('📍 Server location:', absolutePath.replace(/\\/g, '/'), '\n');
+console.log('📍 Server location:', serverPath, '\n');
 
-// Check if server is already installed
-let isInstalled = false;
+// `claude mcp get <name>` succeeds only if a server with exactly that name exists
+// (a substring match on `claude mcp list` would also hit e.g. "gemini-image").
+let exists = false;
 try {
-  const output = execSync('claude mcp list', { encoding: 'utf-8' });
-  if (output.includes('gemini')) {
-    isInstalled = true;
-    console.log('⚠️  Gemini MCP server is already installed in Claude Code');
-    console.log('   To reinstall, first run: claude mcp remove gemini\n');
-  }
+  claude(['mcp', 'get', 'gemini'], { stdio: 'ignore' });
+  exists = true;
+} catch {
+  exists = false;
+}
+
+if (exists) {
+  console.log('⚠️  A "gemini" MCP server is already configured in Claude Code.');
+  console.log('   To reinstall, first run: claude mcp remove gemini -s user  (or the scope it was added at)\n');
+  process.exit(0);
+}
+
+const args = ['mcp', 'add', '-s', 'user', 'gemini'];
+if (apiKey) {
+  console.log('🔑 Using GEMINI_API_KEY from the environment');
+  args.push('-e', `GEMINI_API_KEY=${apiKey}`);
+}
+args.push('--', 'node', serverPath);
+
+try {
+  console.log('📦 Adding server to Claude Code (user scope)...');
+  claude(args, { stdio: ['ignore', 'inherit', 'pipe'] });
+  console.log('✅ Server added successfully!\n');
 } catch (error) {
-  // MCP list command failed, proceed with installation
+  console.error('❌ Installation failed:', redact(error.stderr || 'claude mcp add exited with an error'));
+  console.error('\nManual installation:');
+  console.error(`   claude mcp add -s user gemini -e GEMINI_API_KEY="YOUR_API_KEY" -- node "${serverPath}"\n`);
+  process.exit(1);
 }
 
-if (!isInstalled) {
-  try {
-    // Add the server
-    console.log('📦 Adding server to Claude Code...');
-
-    // Build command based on whether API key is available
-    let command;
-    if (process.env.GEMINI_API_KEY) {
-      console.log('🔑 Using API key from environment...');
-      command = `claude mcp add gemini -e GEMINI_API_KEY="${process.env.GEMINI_API_KEY}" -- node "${absolutePath.replace(/\\/g, '/')}"`;
-    } else {
-      command = `claude mcp add gemini -- node "${absolutePath.replace(/\\/g, '/')}"`;
-    }
-
-    execSync(command, { stdio: 'inherit' });
-    console.log('✅ Server added successfully!\n');
-
-    if (!process.env.GEMINI_API_KEY) {
-      console.log('⚠️  GEMINI_API_KEY not found in environment');
-      console.log('   To add your API key, remove and re-add the server:\n');
-      console.log('   claude mcp remove gemini');
-      console.log(`   claude mcp add -s user gemini -e GEMINI_API_KEY="YOUR_API_KEY" -- node "${absolutePath.replace(/\\/g, '/')}"\n`);
-      console.log('📖 Get your API key from: https://makersuite.google.com/app/apikey\n');
-    }
-
-    console.log('🎉 Installation complete!');
-    console.log('   Restart Claude Code to use the Gemini MCP server\n');
-  } catch (error) {
-    console.error('❌ Installation failed:', error.message);
-    console.error('\nManual installation:');
-    console.error(`   claude mcp add gemini -- node "${absolutePath.replace(/\\/g, '/')}"`);
-    console.error('\nThen add your API key by editing ~/.claude.json\n');
-    process.exit(1);
-  }
+if (!apiKey) {
+  console.log('⚠️  GEMINI_API_KEY was not set, so the server was added without a key.');
+  console.log('   Re-add it with your key:\n');
+  console.log('   claude mcp remove gemini -s user');
+  console.log(`   claude mcp add -s user gemini -e GEMINI_API_KEY="YOUR_API_KEY" -- node "${serverPath}"\n`);
+  console.log('📖 Get your API key from: https://aistudio.google.com/apikey\n');
 }
+
+console.log('🎉 Installation complete! Restart Claude Code to use the Gemini MCP server.\n');

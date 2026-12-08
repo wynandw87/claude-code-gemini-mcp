@@ -12,13 +12,13 @@ import { z } from 'zod';
 import * as fsSync from 'fs';
 import * as fs from 'fs/promises';
 import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 import {
   loadConfig, assertSupportedModel, assertImageOptions,
-  ALL_ASPECT_RATIOS, ALL_RESOLUTIONS, MAX_FILE_BYTES, THINKING_LEVELS,
-  DEFAULT_TEXT_MODEL, DEFAULT_IMAGE_MODEL
+  ALL_ASPECT_RATIOS, ALL_RESOLUTIONS, THINKING_LEVELS, DEFAULT_IMAGE_MODEL
 } from './config.js';
-import { createGeminiClient } from './gemini-client.js';
+import { createGeminiClient, type ImageResult } from './gemini-client.js';
 import {
   BRAINSTORM_PROMPT, CODE_REVIEW_PROMPT, EXPLAIN_PROMPT, IMAGE_GENERATION_PROMPT,
   SEARCH_WEB_PROMPT, CODE_EXECUTION_PROMPT, URL_CONTEXT_PROMPT, GOOGLE_MAPS_PROMPT
@@ -81,7 +81,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['prompt']
@@ -89,13 +89,17 @@ async function main() {
           },
           {
             name: 'brainstorm',
-            description: 'Creative ideation and brainstorming assistant using Gemini 4 Carbon for cutting-edge reasoning',
+            description: 'Creative ideation and brainstorming assistant (defaults to Gemini 4 Carbon for strong reasoning)',
             inputSchema: {
               type: 'object',
               properties: {
                 topic: {
                   type: 'string',
                   description: 'The subject to brainstorm about'
+                },
+                model: {
+                  type: 'string',
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['topic']
@@ -103,13 +107,17 @@ async function main() {
           },
           {
             name: 'code_review',
-            description: 'Thorough code analysis and review using Gemini 4 Carbon for high-quality analysis',
+            description: 'Thorough code analysis and review (defaults to Gemini 4 Carbon for high-quality analysis)',
             inputSchema: {
               type: 'object',
               properties: {
                 code: {
                   type: 'string',
                   description: 'The code to review'
+                },
+                model: {
+                  type: 'string',
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['code']
@@ -117,13 +125,17 @@ async function main() {
           },
           {
             name: 'explain',
-            description: 'Clear explanations of concepts, code, or technical topics using Gemini 4 Carbon',
+            description: 'Clear explanations of concepts, code, or technical topics (defaults to Gemini 4 Carbon)',
             inputSchema: {
               type: 'object',
               properties: {
                 concept: {
                   type: 'string',
                   description: 'What to explain (code, concept, or technical topic)'
+                },
+                model: {
+                  type: 'string',
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['concept']
@@ -160,13 +172,13 @@ async function main() {
                 reference_image_paths: {
                   type: 'array',
                   items: { type: 'string' },
-                  description: 'Absolute paths to reference images (up to 14) for style/content guidance',
+                  description: `Absolute paths to reference images (up to 14) for style/content guidance. Combined size limit ${formatBytes(config.maxFileBytes)}.`,
                   minItems: 1,
                   maxItems: 14
                 },
                 save_path: {
                   type: 'string',
-                  description: 'File path to save the image. If not provided, auto-saves to output directory.'
+                  description: `File name or path, relative to the image output directory (${path.resolve(config.outputDir)}, set via GEMINI_OUTPUT_DIR). Paths outside it are rejected. If omitted, a unique name is generated.`
                 }
               },
               required: ['prompt']
@@ -202,7 +214,7 @@ async function main() {
                 },
                 save_path: {
                   type: 'string',
-                  description: 'File path to save the edited image. If not provided, auto-saves to output directory.'
+                  description: `File name or path, relative to the image output directory (${path.resolve(config.outputDir)}, set via GEMINI_OUTPUT_DIR). Paths outside it are rejected. If omitted, a unique name is generated.`
                 }
               },
               required: ['prompt', 'image_path']
@@ -220,7 +232,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 },
               },
               required: ['query']
@@ -238,7 +250,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL). All supported text models think.`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL). All supported text models think.`
                 },
                 thinking_level: {
                   type: 'string',
@@ -261,7 +273,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['prompt']
@@ -286,7 +298,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['prompt', 'urls']
@@ -309,7 +321,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['image_path']
@@ -317,7 +329,7 @@ async function main() {
           },
           {
             name: 'upload_file',
-            description: `Upload a document for Gemini to analyze. Supports: txt, md, py, js, csv, json, pdf, and more (max ${formatBytes(MAX_FILE_BYTES)}). Optionally ask a question about it immediately. The remote copy is deleted once the query returns.`,
+            description: `Upload a file for Gemini to analyze: documents (pdf, txt, md, csv, Office), code, images, audio and video (max ${formatBytes(config.maxFileBytes)}). Optionally ask a question about it immediately. The remote copy is deleted once the query returns.`,
             inputSchema: {
               type: 'object',
               properties: {
@@ -331,7 +343,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['file_path']
@@ -349,19 +361,19 @@ async function main() {
                 },
                 latitude: {
                   type: 'number',
-                  description: 'Optional latitude for location context',
+                  description: 'Optional latitude for location context (give longitude too)',
                   minimum: -90,
                   maximum: 90
                 },
                 longitude: {
                   type: 'number',
-                  description: 'Optional longitude for location context',
+                  description: 'Optional longitude for location context (give latitude too)',
                   minimum: -180,
                   maximum: 180
                 },
                 model: {
                   type: 'string',
-                  description: `Model identifier (optional, defaults to ${DEFAULT_TEXT_MODEL}, overridable via GEMINI_DEFAULT_MODEL)`
+                  description: `Model identifier (optional, defaults to ${config.defaultModel}, set via GEMINI_DEFAULT_MODEL)`
                 }
               },
               required: ['query']
@@ -378,26 +390,25 @@ async function main() {
 
     const outputRoot = path.resolve(config.outputDir);
 
-    // Helper: pick the model for a call and reject ids this server can't route
-    function resolveModel(requested: string | undefined, imageOnly = false): string {
-      const model = requested || (imageOnly ? DEFAULT_IMAGE_MODEL : config.defaultModel);
-      assertSupportedModel(model, {
-        kind: imageOnly ? 'image' : 'any',
-        allowUnlisted: config.allowUnlistedModels
-      });
+    // Helper: pick the model for a call and reject ids this server can't route.
+    // Text tools only accept text models: an image-only id would go out with
+    // tools or thinking config the model can't serve and fail remotely.
+    function resolveModel(requested: string | undefined, kind: 'text' | 'image' = 'text'): string {
+      const model = requested || (kind === 'image' ? DEFAULT_IMAGE_MODEL : config.defaultModel);
+      assertSupportedModel(model, { kind, allowUnlisted: config.allowUnlistedModels });
       return model;
     }
 
     /**
-     * Confine a caller-supplied save path to the configured output directory.
-     * These tools write bytes to disk from a prompt that may itself be derived
-     * from untrusted content, so an unconstrained path is an arbitrary-write
-     * primitive ("../../../.ssh/authorized_keys").
+     * Lexical check that a caller-supplied save path stays inside the output
+     * directory. These tools write bytes to disk from a prompt that may itself
+     * be derived from untrusted content, so an unconstrained path is an
+     * arbitrary-write primitive ("../../../.ssh/authorized_keys"). Run before
+     * spending a generation; writeImageSafely repeats the check on real paths.
      */
     function resolveSavePath(requested: string): string {
       const resolved = path.resolve(outputRoot, requested);
-      const relative = path.relative(outputRoot, resolved);
-      if (relative === '' || relative.startsWith('..') || path.isAbsolute(relative)) {
+      if (!isInside(outputRoot, resolved)) {
         throw new Error(
           `save_path must stay inside the output directory (${outputRoot}). ` +
             `Refusing to write to "${resolved}". Set GEMINI_OUTPUT_DIR to write elsewhere.`
@@ -406,9 +417,50 @@ async function main() {
       return resolved;
     }
 
+    function isInside(root: string, target: string): boolean {
+      const relative = path.relative(root, target);
+      return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+    }
+
+    /**
+     * Writes an image under the output directory without following symlinks
+     * out of it. The lexical check alone is not enough: a symlinked directory
+     * inside the output dir (or a repo that commits `generated-images` as a
+     * symlink, since the default dir is relative to the working directory)
+     * would redirect the write to any file the user can modify.
+     */
+    async function writeImageSafely(target: string, data: Buffer): Promise<string> {
+      await fs.mkdir(outputRoot, { recursive: true });
+      if (!config.outputDirExplicit && (await fs.lstat(outputRoot)).isSymbolicLink()) {
+        throw new Error(
+          `The default output directory ${outputRoot} is a symlink; refusing to write through it. ` +
+            'Set GEMINI_OUTPUT_DIR to choose an output directory explicitly.'
+        );
+      }
+      const realRoot = await fs.realpath(outputRoot);
+      const dir = path.dirname(target);
+      await fs.mkdir(dir, { recursive: true });
+      const realDir = await fs.realpath(dir);
+      if (realDir !== realRoot && !isInside(realRoot, realDir)) {
+        throw new Error(`Refusing to write outside the output directory: ${dir} resolves to ${realDir}`);
+      }
+      const finalPath = path.join(realDir, path.basename(target));
+      // O_NOFOLLOW makes the open fail if the file itself is a symlink
+      // (POSIX; the constant is undefined on Windows, where it is a no-op).
+      const flags = fsSync.constants.O_WRONLY | fsSync.constants.O_CREAT |
+        fsSync.constants.O_TRUNC | (fsSync.constants.O_NOFOLLOW ?? 0);
+      const handle = await fs.open(finalPath, flags, 0o644);
+      try {
+        await handle.writeFile(data);
+      } finally {
+        await handle.close();
+      }
+      return finalPath;
+    }
+
     // Helper: read a file, refusing anything large enough to threaten the
     // process (every byte is base64-encoded into a second, larger buffer).
-    async function readFileChecked(filePath: string, label: string): Promise<Buffer> {
+    async function statChecked(filePath: string, label: string): Promise<fsSync.Stats> {
       let stat;
       try {
         stat = await fs.stat(filePath);
@@ -423,45 +475,122 @@ async function main() {
           `${label} is ${formatBytes(stat.size)}, over the ${formatBytes(config.maxFileBytes)} limit: ${filePath}`
         );
       }
-      return fs.readFile(filePath);
+      return stat;
     }
 
-    // Helper: save image to disk
-    async function saveImage(base64Data: string, savePath: string): Promise<string> {
-      await fs.mkdir(path.dirname(savePath), { recursive: true });
-      await fs.writeFile(savePath, Buffer.from(base64Data, 'base64'));
-      return savePath;
+    async function readImage(filePath: string, label: string): Promise<{ data: string; mimeType: string }> {
+      await statChecked(filePath, label);
+      const buf = await fs.readFile(filePath);
+      return { data: buf.toString('base64'), mimeType: imageMimeType(buf, filePath, label) };
     }
 
-    // Helper: generate auto save path
-    function getAutoSavePath(outputDir: string, prefix: string): string {
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `${prefix}-${timestamp}.png`;
-      return path.resolve(outputDir, filename);
-    }
-
-    // Helper: detect mime type from file extension
-    function getMimeType(filePath: string): string {
-      const ext = path.extname(filePath).toLowerCase();
-      const mimeTypes: Record<string, string> = {
-        '.png': 'image/png',
-        '.jpg': 'image/jpeg',
-        '.jpeg': 'image/jpeg',
-        '.gif': 'image/gif',
-        '.webp': 'image/webp',
-        '.bmp': 'image/bmp'
+    /**
+     * Detects the image format from its bytes, falling back to the extension.
+     * Labelling bytes with the wrong type (e.g. HEIC sent as image/png) makes
+     * the API reject or misread them.
+     */
+    function imageMimeType(buf: Buffer, filePath: string, label: string): string {
+      const ascii = (start: number, end: number) => buf.subarray(start, end).toString('latin1');
+      if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+      if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+      if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+      if (ascii(0, 4) === 'GIF8') return 'image/gif';
+      if (ascii(0, 2) === 'BM') return 'image/bmp';
+      if (ascii(4, 8) === 'ftyp') {
+        const brand = ascii(8, 12);
+        if (brand === 'avif' || brand === 'avis') return 'image/avif';
+        if (['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis'].includes(brand)) return 'image/heic';
+        if (brand === 'mif1' || brand === 'msf1') return 'image/heif';
+      }
+      const byExt: Record<string, string> = {
+        '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
+        '.gif': 'image/gif', '.bmp': 'image/bmp', '.heic': 'image/heic', '.heif': 'image/heif',
+        '.avif': 'image/avif'
       };
-      return mimeTypes[ext] || 'image/png';
+      const fromExt = byExt[path.extname(filePath).toLowerCase()];
+      if (fromExt) return fromExt;
+      throw new Error(
+        `${label} is not a recognized image format (PNG, JPEG, WebP, HEIC/HEIF, GIF, BMP, AVIF): ${filePath}`
+      );
+    }
+
+    const EXTENSION_FOR_MIME: Record<string, string> = {
+      'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif'
+    };
+
+    /**
+     * Saves every returned image and builds the tool result. Auto-generated
+     * names carry a random suffix and the extension matching the actual bytes,
+     * so concurrent calls can't overwrite each other. A failed save never
+     * discards the (already paid-for) image: it is still returned inline.
+     */
+    async function deliverImages(
+      images: ImageResult[],
+      opts: { savePath?: string; prefix: string; label: string; notes: string[]; model: string; modelVersion?: string }
+    ): Promise<{ content: any[] }> {
+      const content: any[] = [];
+      const lines: string[] = [];
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const id = randomUUID().slice(0, 8);
+
+      for (const [i, image] of images.entries()) {
+        content.push({ type: 'image', data: image.data, mimeType: image.mimeType });
+        const ext = EXTENSION_FOR_MIME[image.mimeType] ?? '.png';
+        let target: string;
+        if (opts.savePath) {
+          const parsed = path.parse(opts.savePath);
+          target = i === 0 ? opts.savePath : path.join(parsed.dir, `${parsed.name}-${i + 1}${parsed.ext}`);
+        } else {
+          const n = images.length > 1 ? `-${i + 1}` : '';
+          target = path.join(outputRoot, `${opts.prefix}-${stamp}-${id}${n}${ext}`);
+        }
+        const which = images.length > 1 ? ` ${i + 1}/${images.length}` : '';
+        try {
+          const saved = await writeImageSafely(target, Buffer.from(image.data, 'base64'));
+          let line = `${opts.label}${which} saved to: ${saved}`;
+          const actualExt = path.extname(saved).toLowerCase();
+          if (EXTENSION_FOR_MIME[image.mimeType] && actualExt && actualExt !== ext && !(ext === '.jpg' && actualExt === '.jpeg')) {
+            line += ` (note: the data is ${image.mimeType}, not what the "${actualExt}" extension suggests)`;
+          }
+          lines.push(line);
+        } catch (err: any) {
+          lines.push(`${opts.label}${which} was NOT saved (${err.message}); it is still returned above.`);
+        }
+      }
+
+      const text = [lines.join('\n'), ...opts.notes].join('') + modelFooter(opts.modelVersion, opts.model);
+      content.push({ type: 'text', text });
+      return { content };
+    }
+
+    function noImageResult(what: string, result: { text?: string; noImageReason?: string; modelVersion?: string }, model: string) {
+      let text = `No ${what} was generated.`;
+      if (result.noImageReason) {
+        text += ` Gemini reported: ${result.noImageReason}.`;
+      }
+      if (result.text?.trim()) {
+        text += `\n\nModel response: ${result.text.trim()}`;
+      } else if (!result.noImageReason) {
+        text += ' The model may have declined the request or hit a safety filter. Try rephrasing your prompt.';
+      }
+      return {
+        content: [{ type: 'text', text: text + modelFooter(result.modelVersion, model) }],
+        isError: true
+      };
     }
 
     // Register tools/call handler
-    server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
       const { name, arguments: args } = request.params;
+      // Aborted when the client cancels the call (notifications/cancelled);
+      // threaded into every API request so cancellation stops the work.
+      const signal = extra.signal;
 
       // An unknown tool name is a protocol-level fault, not a tool that ran and
-      // failed — surface it as a JSON-RPC error so clients can tell them apart.
+      // failed. The MCP spec reports it as Invalid params (-32602), not
+      // Method not found, which would read as "tools/call is unsupported".
       if (!TOOL_NAMES.has(name)) {
-        throw new McpError(ErrorCode.MethodNotFound, `Unknown tool: ${name}`);
+        throw new McpError(ErrorCode.InvalidParams, `Unknown tool: ${name}`);
       }
 
       try {
@@ -473,45 +602,30 @@ async function main() {
             });
             const input = schema.parse(args);
             const model = resolveModel(input.model);
-            const response = await client.generate(model, input.prompt);
+            const response = await client.generate(model, input.prompt, undefined, signal);
             return {
               content: [{ type: 'text', text: response.text + modelFooter(response.modelVersion, model) }]
             };
           }
 
-          case 'brainstorm': {
-            const schema = z.object({
-              topic: z.string().min(1)
-            });
-            const input = schema.parse(args);
-            const prompt = `Brainstorm ideas about: ${input.topic}`;
-            const response = await client.generate(DEFAULT_TEXT_MODEL, prompt, BRAINSTORM_PROMPT);
-            return {
-              content: [{ type: 'text', text: response.text + modelFooter(response.modelVersion, DEFAULT_TEXT_MODEL) }]
-            };
-          }
-
-          case 'code_review': {
-            const schema = z.object({
-              code: z.string().min(1)
-            });
-            const input = schema.parse(args);
-            const prompt = `Review this code:\n\n${input.code}`;
-            const response = await client.generate(DEFAULT_TEXT_MODEL, prompt, CODE_REVIEW_PROMPT);
-            return {
-              content: [{ type: 'text', text: response.text + modelFooter(response.modelVersion, DEFAULT_TEXT_MODEL) }]
-            };
-          }
-
+          case 'brainstorm':
+          case 'code_review':
           case 'explain': {
+            const field = name === 'brainstorm' ? 'topic' : name === 'code_review' ? 'code' : 'concept';
             const schema = z.object({
-              concept: z.string().min(1)
+              [field]: z.string().min(1),
+              model: z.string().optional()
             });
-            const input = schema.parse(args);
-            const prompt = `Explain: ${input.concept}`;
-            const response = await client.generate(DEFAULT_TEXT_MODEL, prompt, EXPLAIN_PROMPT);
+            const input = schema.parse(args) as Record<string, string | undefined>;
+            const model = resolveModel(input.model);
+            const value = input[field]!;
+            const [prompt, systemPrompt] =
+              name === 'brainstorm' ? [`Brainstorm ideas about: ${value}`, BRAINSTORM_PROMPT]
+              : name === 'code_review' ? [`Review this code:\n\n${value}`, CODE_REVIEW_PROMPT]
+              : [`Explain: ${value}`, EXPLAIN_PROMPT];
+            const response = await client.generate(model, prompt, systemPrompt, signal);
             return {
-              content: [{ type: 'text', text: response.text + modelFooter(response.modelVersion, DEFAULT_TEXT_MODEL) }]
+              content: [{ type: 'text', text: response.text + modelFooter(response.modelVersion, model) }]
             };
           }
 
@@ -526,7 +640,7 @@ async function main() {
               save_path: z.string().optional()
             });
             const input = schema.parse(args);
-            const model = resolveModel(input.model, true);
+            const model = resolveModel(input.model, 'image');
 
             assertImageOptions(model, {
               aspectRatio: input.aspect_ratio,
@@ -535,22 +649,28 @@ async function main() {
               allowUnlisted: config.allowUnlistedModels
             });
 
-            // Resolve the destination before spending a generation on it.
-            const savePath = input.save_path
-              ? resolveSavePath(input.save_path)
-              : getAutoSavePath(config.outputDir, 'generated');
+            // Validate the destination before spending a generation on it.
+            const savePath = input.save_path ? resolveSavePath(input.save_path) : undefined;
 
-            // Load reference images if provided
+            // Load reference images. Each file is size-checked, and so is the
+            // total: 14 files at the per-file limit would be ~650MB of bytes
+            // plus base64 copies — enough to exhaust the heap.
             let referenceImages: Array<{ data: string; mimeType: string }> | undefined;
             if (input.reference_image_paths?.length) {
+              const resolvedPaths = input.reference_image_paths.map(p => path.resolve(p));
+              let total = 0;
+              for (const p of resolvedPaths) {
+                total += (await statChecked(p, 'Reference image')).size;
+              }
+              if (total > config.maxFileBytes) {
+                throw new Error(
+                  `Reference images total ${formatBytes(total)}, over the ${formatBytes(config.maxFileBytes)} ` +
+                    'combined limit (GEMINI_MAX_FILE_BYTES).'
+                );
+              }
               referenceImages = [];
-              for (const refPath of input.reference_image_paths) {
-                const resolved = path.resolve(refPath);
-                const buf = await readFileChecked(resolved, 'Reference image');
-                referenceImages.push({
-                  data: buf.toString('base64'),
-                  mimeType: getMimeType(resolved)
-                });
+              for (const p of resolvedPaths) {
+                referenceImages.push(await readImage(p, 'Reference image'));
               }
             }
 
@@ -560,39 +680,22 @@ async function main() {
               systemPrompt: IMAGE_GENERATION_PROMPT,
               useSearchGrounding: input.use_search_grounding,
               referenceImages
-            });
+            }, signal);
 
             if (result.images.length === 0) {
-              return {
-                content: [{ type: 'text', text: 'No image was generated. The model may have declined the request or encountered a safety filter. Try rephrasing your prompt.' }],
-                isError: true
-              };
+              return noImageResult('image', result, model);
             }
 
-            const image = result.images[0];
-            const savedTo = await saveImage(image.data, savePath);
-
-            const content: any[] = [];
-
-            // Add the image content block for inline display
-            content.push({
-              type: 'image',
-              data: image.data,
-              mimeType: image.mimeType
-            });
-
-            // Add text with save path, thinking output, and model text
-            let textParts = [`Image saved to: ${savedTo}`];
+            const notes: string[] = [];
             if (result.thinking) {
-              textParts.push(`\n\n**Thinking:**\n${result.thinking}`);
+              notes.push(`\n\n**Thinking:**\n${result.thinking}`);
             }
             if (result.text) {
-              textParts.push(`\nModel notes: ${result.text}`);
+              notes.push(`\nModel notes: ${result.text}`);
             }
-            textParts.push(modelFooter(result.modelVersion, model));
-            content.push({ type: 'text', text: textParts.join('') });
-
-            return { content };
+            return deliverImages(result.images, {
+              savePath, prefix: 'generated', label: 'Image', notes, model, modelVersion: result.modelVersion
+            });
           }
 
           case 'edit_image': {
@@ -605,7 +708,7 @@ async function main() {
               save_path: z.string().optional()
             });
             const input = schema.parse(args);
-            const model = resolveModel(input.model, true);
+            const model = resolveModel(input.model, 'image');
 
             assertImageOptions(model, {
               aspectRatio: input.aspect_ratio,
@@ -613,49 +716,31 @@ async function main() {
               allowUnlisted: config.allowUnlistedModels
             });
 
-            // Resolve the destination before spending an edit on it.
-            const savePath = input.save_path
-              ? resolveSavePath(input.save_path)
-              : getAutoSavePath(config.outputDir, 'edited');
+            // Validate the destination before spending an edit on it.
+            const savePath = input.save_path ? resolveSavePath(input.save_path) : undefined;
 
-            // Read the source image
-            const imagePath = path.resolve(input.image_path);
-            const imageBuffer = await readFileChecked(imagePath, 'Source image');
-            const imageBase64 = imageBuffer.toString('base64');
-            const mimeType = getMimeType(imagePath);
+            const source = await readImage(path.resolve(input.image_path), 'Source image');
 
-            const result = await client.editImage(model, input.prompt, imageBase64, mimeType, {
+            const result = await client.editImage(model, input.prompt, source.data, source.mimeType, {
               aspectRatio: input.aspect_ratio,
               resolution: input.resolution,
               systemPrompt: IMAGE_GENERATION_PROMPT
-            });
+            }, signal);
 
             if (result.images.length === 0) {
-              return {
-                content: [{ type: 'text', text: 'No edited image was generated. The model may have declined the request or encountered a safety filter. Try rephrasing your prompt.' }],
-                isError: true
-              };
+              return noImageResult('edited image', result, model);
             }
 
-            const image = result.images[0];
-            const savedTo = await saveImage(image.data, savePath);
-
-            const content: any[] = [];
-
-            content.push({
-              type: 'image',
-              data: image.data,
-              mimeType: image.mimeType
-            });
-
-            let textParts = [`Edited image saved to: ${savedTo}`];
+            const notes: string[] = [];
+            if (result.thinking) {
+              notes.push(`\n\n**Thinking:**\n${result.thinking}`);
+            }
             if (result.text) {
-              textParts.push(`\nModel notes: ${result.text}`);
+              notes.push(`\nModel notes: ${result.text}`);
             }
-            textParts.push(modelFooter(result.modelVersion, model));
-            content.push({ type: 'text', text: textParts.join('') });
-
-            return { content };
+            return deliverImages(result.images, {
+              savePath, prefix: 'edited', label: 'Edited image', notes, model, modelVersion: result.modelVersion
+            });
           }
 
           case 'search_web': {
@@ -668,7 +753,7 @@ async function main() {
 
             const result = await client.searchWeb(model, input.query, {
               systemPrompt: SEARCH_WEB_PROMPT
-            });
+            }, signal);
 
             let responseText = result.text;
             if (result.citations.length > 0) {
@@ -696,7 +781,7 @@ async function main() {
 
             const result = await client.generateWithThinking(model, input.prompt, {
               thinkingLevel: input.thinking_level
-            });
+            }, signal);
 
             let responseText = '';
             if (result.thinking) {
@@ -723,7 +808,7 @@ async function main() {
             const input = schema.parse(args);
             const model = resolveModel(input.model);
 
-            const result = await client.executeCode(model, input.prompt, CODE_EXECUTION_PROMPT);
+            const result = await client.executeCode(model, input.prompt, CODE_EXECUTION_PROMPT, signal);
 
             let responseText = result.text;
             if (result.code) {
@@ -732,8 +817,20 @@ async function main() {
             if (result.output) {
               responseText += '\n\n**Output:**\n```\n' + result.output + '\n```';
             }
-            responseText += modelFooter(result.modelVersion, model);
 
+            // Charts and other figures the code produced.
+            if (result.images.length > 0) {
+              const delivered = await deliverImages(result.images, {
+                prefix: 'code-output', label: 'Figure', notes: [], model, modelVersion: result.modelVersion
+              });
+              const figures = delivered.content.filter(c => c.type === 'image');
+              const savedText = delivered.content.find(c => c.type === 'text')!.text;
+              return {
+                content: [{ type: 'text', text: `${responseText}\n\n${savedText}` }, ...figures]
+              };
+            }
+
+            responseText += modelFooter(result.modelVersion, model);
             return { content: [{ type: 'text', text: responseText }] };
           }
 
@@ -746,7 +843,7 @@ async function main() {
             const input = schema.parse(args);
             const model = resolveModel(input.model);
 
-            const result = await client.fetchUrl(model, input.prompt, input.urls, URL_CONTEXT_PROMPT);
+            const result = await client.fetchUrl(model, input.prompt, input.urls, URL_CONTEXT_PROMPT, signal);
 
             let responseText = result.text;
             if (result.urlMetadata.length > 0) {
@@ -771,12 +868,8 @@ async function main() {
             const model = resolveModel(input.model);
             const prompt = input.prompt || 'Describe this image in detail';
 
-            const imagePath = path.resolve(input.image_path);
-            const imageBuffer = await readFileChecked(imagePath, 'Image');
-            const imageBase64 = imageBuffer.toString('base64');
-            const mimeType = getMimeType(imagePath);
-
-            const response = await client.analyzeImage(model, prompt, imageBase64, mimeType);
+            const image = await readImage(path.resolve(input.image_path), 'Image');
+            const response = await client.analyzeImage(model, prompt, image.data, image.mimeType, signal);
 
             return { content: [{ type: 'text', text: response.text + modelFooter(response.modelVersion, model) }] };
           }
@@ -793,24 +886,9 @@ async function main() {
             const filePath = path.resolve(input.file_path);
             // Size-check locally so an oversized file fails with an actionable
             // message instead of an opaque remote rejection after the upload.
-            const stat = await fs.stat(filePath).catch(() => null);
-            if (!stat || !stat.isFile()) {
-              return {
-                content: [{ type: 'text', text: `File not found: ${filePath}` }],
-                isError: true
-              };
-            }
-            if (stat.size > config.maxFileBytes) {
-              return {
-                content: [{
-                  type: 'text',
-                  text: `File is ${formatBytes(stat.size)}, over the ${formatBytes(config.maxFileBytes)} upload limit: ${filePath}`
-                }],
-                isError: true
-              };
-            }
+            await statChecked(filePath, 'File');
 
-            const result = await client.uploadAndQuery(model, filePath, input.query);
+            const result = await client.uploadAndQuery(model, filePath, input.query, signal);
 
             let responseText = result.text;
             responseText += `\n\n---\n*File: ${path.basename(filePath)} (uploaded as ${result.fileName}, since deleted)*`;
@@ -825,7 +903,10 @@ async function main() {
               latitude: z.number().min(-90).max(90).optional(),
               longitude: z.number().min(-180).max(180).optional(),
               model: z.string().optional()
-            });
+            }).refine(
+              v => (v.latitude === undefined) === (v.longitude === undefined),
+              { message: 'latitude and longitude must be given together (or both omitted)' }
+            );
             const input = schema.parse(args);
             const model = resolveModel(input.model);
 
@@ -833,7 +914,7 @@ async function main() {
               systemPrompt: GOOGLE_MAPS_PROMPT,
               latitude: input.latitude,
               longitude: input.longitude
-            });
+            }, signal);
 
             let responseText = result.text;
             if (result.places.length > 0) {
@@ -854,8 +935,12 @@ async function main() {
             throw new Error(`Unknown tool: ${name}`);
         }
       } catch (error: any) {
+        // Zod errors are JSON blobs; flatten them into something readable.
+        const message = error instanceof z.ZodError
+          ? `Invalid arguments: ${error.issues.map(i => `${i.path.join('.') || 'input'}: ${i.message}`).join('; ')}`
+          : error.message || 'An error occurred';
         return {
-          content: [{ type: 'text', text: error.message || 'An error occurred' }],
+          content: [{ type: 'text', text: message }],
           isError: true
         };
       }

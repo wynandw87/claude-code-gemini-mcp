@@ -6,7 +6,7 @@ MCP server that brings Google Gemini to Claude Code — text generation, brainst
 
 ### Step 1: Get Your API Key
 
-1. Go to [Google AI Studio](https://makersuite.google.com/app/apikey)
+1. Go to [Google AI Studio](https://aistudio.google.com/apikey)
 2. Create an account or sign in
 3. Generate an API key
 4. Copy the key (you'll need it in Step 3)
@@ -41,10 +41,15 @@ Choose your install scope:
 | Scope | Flag | Who can use it |
 |-------|------|----------------|
 | **User** (recommended) | `-s user` | You, in any project |
-| **Project** | `-s project` | Anyone who clones this repo |
+| **Project** | `-s project` | Anyone who clones this repo (see the warning below) |
 | **Local** | `-s local` | Only in current directory |
 
 Replace `YOUR_API_KEY` with your actual Google AI API key, and use the full path to `dist/index.js`.
+
+> **Warning — project scope:** `-s project` writes the server config, including any `-e GEMINI_API_KEY=...` value, into `.mcp.json` in your project, a file meant to be committed. Don't put a literal key there. Instead set `GEMINI_API_KEY` in your shell and reference it so `.mcp.json` stores `"GEMINI_API_KEY": "${GEMINI_API_KEY}"`, which Claude Code expands at launch:
+> ```text
+> claude mcp add -s project gemini -e 'GEMINI_API_KEY=${GEMINI_API_KEY}' -- node /full/path/to/dist/index.js
+> ```
 
 > **Tip:** To get the full path, run this from the cloned directory:
 > - macOS/Linux: `echo "$(pwd)/dist/index.js"`
@@ -104,9 +109,9 @@ You should see `gemini` listed with a Connected status.
 
 ### Text & Reasoning
 - **General Queries** (`ask`) - Flexible interface to query any supported Gemini model
-- **Brainstorming** (`brainstorm`) - Creative ideation using Gemini 3.1 Pro
-- **Code Review** (`code_review`) - Thorough code analysis using Gemini 3.1 Pro
-- **Explanations** (`explain`) - Clear concept explanations using Gemini 3.1 Pro
+- **Brainstorming** (`brainstorm`) - Creative ideation (defaults to Gemini 4 Carbon)
+- **Code Review** (`code_review`) - Thorough code analysis (defaults to Gemini 4 Carbon)
+- **Explanations** (`explain`) - Clear concept explanations (defaults to Gemini 4 Carbon)
 - **Thinking** (`search_with_thinking`) - Extended reasoning with visible thought process
 
 ### Search & Web
@@ -185,7 +190,7 @@ Execute Python code in Gemini's sandboxed environment.
 - `prompt` (string, required) - Description of what to compute or analyze
 - `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
-**Environment:** Python with NumPy, Pandas, Matplotlib, SciPy pre-installed.
+**Environment:** Python with NumPy, Pandas, Matplotlib, SciPy pre-installed. Charts the code produces are returned inline and saved to the image output directory.
 
 ### fetch_url
 
@@ -207,7 +212,7 @@ Analyze an image using Gemini's vision capabilities.
 
 ### upload_file
 
-Upload a document for Gemini to analyze. Supports PDF, txt, md, py, js, csv, json, and more.
+Upload a file for Gemini to analyze: documents (PDF, txt, md, csv, Word/Excel/PowerPoint, OpenDocument), source code, images, audio (mp3, wav, flac, …) and video (mp4, mov, webm, …). Files with unknown extensions are sent as `text/plain` if they look like text. The server reads any path you give it; the remote copy is deleted once the query returns (or fails).
 
 **Parameters:**
 - `file_path` (string, required) - Absolute path to the file to upload
@@ -220,8 +225,8 @@ Location-aware queries using Google Maps grounding.
 
 **Parameters:**
 - `query` (string, required) - Location-related query
-- `latitude` (number, optional) - Latitude for location context
-- `longitude` (number, optional) - Longitude for location context
+- `latitude` (number, optional) - Latitude for location context (give both or neither)
+- `longitude` (number, optional) - Longitude for location context (give both or neither)
 - `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### ask
@@ -234,24 +239,27 @@ Query any Gemini model with a custom prompt.
 
 ### brainstorm
 
-Get creative ideas and brainstorming assistance using Gemini 3.1 Pro.
+Get creative ideas and brainstorming assistance.
 
 **Parameters:**
 - `topic` (string, required) - The subject to brainstorm about
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### code_review
 
-Get thorough code analysis using Gemini 3.1 Pro.
+Get thorough code analysis.
 
 **Parameters:**
 - `code` (string, required) - The code to review
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### explain
 
-Get clear explanations using Gemini 3.1 Pro.
+Get clear explanations.
 
 **Parameters:**
 - `concept` (string, required) - What to explain
+- `model` (string, optional) - Model identifier (defaults to `gemini-4-carbon`, or whatever `GEMINI_DEFAULT_MODEL` is set to)
 
 ### generate_image
 
@@ -263,8 +271,8 @@ Generate images from text prompts. Returns the image inline and saves to disk. T
 - `aspect_ratio` (string, optional) - `"1:1"`, `"2:3"`, `"3:2"`, `"3:4"`, `"4:3"`, `"4:5"`, `"5:4"`, `"9:16"`, `"16:9"`, `"21:9"`, plus narrow formats `"1:4"`, `"4:1"`, `"1:8"`, `"8:1"` (not on Nano Banana Pro or 2.5)
 - `resolution` (string, optional) - `"1K"`, `"2K"`, `"4K"` (Nano Banana 2 Lite is 1K only); `"512"` (Nano Banana 2 only)
 - `use_search_grounding` (boolean, optional) - Enable Google Search grounding for reference-accurate generation (Nano Banana 2.1, 2 and Pro; not Lite)
-- `reference_image_paths` (string[], optional) - Absolute paths to reference images for style/content guidance, up to 14
-- `save_path` (string, optional) - Path to save the image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected.
+- `reference_image_paths` (string[], optional) - Absolute paths to reference images for style/content guidance, up to 14, with a combined size limit of `GEMINI_MAX_FILE_BYTES`
+- `save_path` (string, optional) - Path to save the image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected. If omitted, a unique name is generated. If the model returns several images, they are all saved (`name-2.png`, …) and returned.
 
 ### edit_image
 
@@ -276,7 +284,9 @@ Edit an existing image using natural language instructions.
 - `model` (string, optional) - Defaults to `gemini-nano-banana-2.1` (Nano Banana 2.1)
 - `aspect_ratio` (string, optional) - Same options as `generate_image`
 - `resolution` (string, optional) - Same options as `generate_image`
-- `save_path` (string, optional) - Path to save the edited image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected.
+- `save_path` (string, optional) - Path to save the edited image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected. If omitted, a unique name is generated.
+
+If an image can't be saved (e.g. a permissions problem), it is still returned inline, with the save error noted.
 
 ---
 
@@ -319,17 +329,17 @@ Options are validated against the resolved model: `512` resolution is Nano Banan
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `GEMINI_API_KEY` | Yes | — | Google AI API key |
-| `GEMINI_DEFAULT_MODEL` | No | `gemini-4-carbon` | Default model for text tools (must be a text model) |
-| `GEMINI_TIMEOUT` | No | `60000` | API timeout in ms |
+| `GEMINI_DEFAULT_MODEL` | No | `gemini-4-carbon` | Default model for all text tools, including `brainstorm`, `code_review` and `explain` (must be a text model) |
+| `GEMINI_TIMEOUT` | No | `60000` | Base API timeout in ms (whole number, up to one day). Tools multiply it, and timed-out requests are cancelled |
 | `GEMINI_OUTPUT_DIR` | No | `./generated-images` | Directory for saved images, and the boundary `save_path` is confined to |
 | `GEMINI_ALLOW_UNLISTED_MODELS` | No | `false` | Set to `true` to pass model ids not in the tables above straight through to the API |
-| `GEMINI_MAX_FILE_BYTES` | No | `50331648` (48MB) | Ceiling for files read for upload or image analysis |
+| `GEMINI_MAX_FILE_BYTES` | No | `50331648` (48MB) | Ceiling (whole number of bytes) for files read for upload or image analysis, and for the combined size of reference images |
 
 Model ids are validated against the tables above, so a typo fails fast with the list of valid options instead of surfacing as an API error. When Google ships a model this server does not know about yet, set `GEMINI_ALLOW_UNLISTED_MODELS=true` to skip the check.
 
 #### Where images are written
 
-`GEMINI_OUTPUT_DIR` is both the destination for auto-named images and the security boundary for `save_path`: a `save_path` is resolved relative to it, and any path that escapes it (`../../etc`, or an absolute path elsewhere) is refused. Subdirectories are fine and created on demand — `save_path: "icons/logo.png"` writes to `<output dir>/icons/logo.png`.
+`GEMINI_OUTPUT_DIR` is both the destination for auto-named images and the security boundary for `save_path`: a `save_path` is resolved relative to it, and any path that escapes it (`../../etc`, or an absolute path elsewhere) is refused. Subdirectories are fine and created on demand — `save_path: "icons/logo.png"` writes to `<output dir>/icons/logo.png`. Writes never follow symlinks out of the output directory, and if the *default* output directory is itself a symlink the server refuses to write through it (set `GEMINI_OUTPUT_DIR` explicitly if you want that).
 
 The default `./generated-images` is **relative**, so it resolves against the server process's working directory — which for an MCP server is wherever the client launched it, not necessarily your project. Set an absolute path to pin it:
 
@@ -352,9 +362,9 @@ Every tool response includes a small footer reporting the exact model that handl
 | Tool | API Feature | Default Model |
 |------|-------------|---------------|
 | `ask` | generateContent | Configurable (`gemini-4-carbon`) |
-| `brainstorm` | generateContent | `gemini-4-carbon` |
-| `code_review` | generateContent | `gemini-4-carbon` |
-| `explain` | generateContent | `gemini-4-carbon` |
+| `brainstorm` | generateContent | Configurable (`gemini-4-carbon`) |
+| `code_review` | generateContent | Configurable (`gemini-4-carbon`) |
+| `explain` | generateContent | Configurable (`gemini-4-carbon`) |
 | `search_web` | Google Search grounding | Configurable (`gemini-4-carbon`) |
 | `search_with_thinking` | thinkingConfig | Configurable (`gemini-4-carbon`) |
 | `run_code` | codeExecution tool | Configurable (`gemini-4-carbon`) |
@@ -391,7 +401,7 @@ If not listed, follow Step 3 to install it.
 
 ### Server Won't Start
 
-1. **Verify your API key** is valid at [Google AI Studio](https://makersuite.google.com/app/apikey)
+1. **Verify your API key** is valid at [Google AI Studio](https://aistudio.google.com/apikey)
 
 2. **Check Node.js version** (needs 22+):
    ```text

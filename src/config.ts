@@ -3,6 +3,8 @@ export interface Config {
   defaultModel: string;
   timeout: number;
   outputDir: string;
+  /** True when GEMINI_OUTPUT_DIR was set, rather than the cwd-relative default. */
+  outputDirExplicit: boolean;
   allowUnlistedModels: boolean;
   maxFileBytes: number;
 }
@@ -188,6 +190,15 @@ export function supportsSearchGrounding(model: string): boolean {
   );
 }
 
+/**
+ * Whether to request thinking output from an image model. Verified 2026-12-08:
+ * Pro and 2.1 return thoughts; NB2 and 2 Lite accept the flag and return none;
+ * gemini-2.5-flash-image rejects it with a 400. Unlisted ids are left alone.
+ */
+export function supportsImageThinking(model: string): boolean {
+  return isImageCapableModel(model) && model !== 'gemini-2.5-flash-image';
+}
+
 const NARROW_RATIO_MODELS = [
   ...NANO_BANANA_2_1_MODELS,
   ...NANO_BANANA_2_MODELS,
@@ -278,6 +289,30 @@ export function assertImageOptions(
   }
 }
 
+/**
+ * Parses a whole-number env var strictly: parseInt would read "60s" as 60 and
+ * "5e7" as 5, silently turning a typo into a near-zero limit.
+ */
+function parsePositiveInt(name: string, fallback: number, max: number): number {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === '') {
+    return fallback;
+  }
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`${name} must be a whole number, got "${raw}"`);
+  }
+  const value = Number(trimmed);
+  if (value <= 0 || value > max) {
+    throw new Error(`${name} must be between 1 and ${max}, got ${trimmed}`);
+  }
+  return value;
+}
+
+// Per-call timeouts are multiplied (up to 15x) and capped at setTimeout's
+// 2^31-1 ms limit; one day is a generous ceiling for the base value.
+const MAX_TIMEOUT_MS = 24 * 60 * 60 * 1000;
+
 export function loadConfig(): Config {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -288,6 +323,7 @@ export function loadConfig(): Config {
 
   const allowUnlistedModels = process.env.GEMINI_ALLOW_UNLISTED_MODELS === 'true';
   const defaultModel = process.env.GEMINI_DEFAULT_MODEL || DEFAULT_TEXT_MODEL;
+  const outputDirExplicit = !!process.env.GEMINI_OUTPUT_DIR;
   const outputDir = process.env.GEMINI_OUTPUT_DIR || './generated-images';
 
   // Must be a *text* model: this is the fallback for ask, search_web, run_code,
@@ -300,25 +336,17 @@ export function loadConfig(): Config {
     );
   }
 
-  const timeoutStr = process.env.GEMINI_TIMEOUT;
-  const timeout = timeoutStr ? parseInt(timeoutStr, 10) : 60000;
-
-  if (!Number.isFinite(timeout) || timeout <= 0) {
-    throw new Error('GEMINI_TIMEOUT must be a positive number');
-  }
-
-  const maxFileBytesStr = process.env.GEMINI_MAX_FILE_BYTES;
-  const maxFileBytes = maxFileBytesStr ? parseInt(maxFileBytesStr, 10) : MAX_FILE_BYTES;
-
-  if (!Number.isFinite(maxFileBytes) || maxFileBytes <= 0) {
-    throw new Error('GEMINI_MAX_FILE_BYTES must be a positive number');
-  }
+  const timeout = parsePositiveInt('GEMINI_TIMEOUT', 60000, MAX_TIMEOUT_MS);
+  const maxFileBytes = parsePositiveInt(
+    'GEMINI_MAX_FILE_BYTES', MAX_FILE_BYTES, Number.MAX_SAFE_INTEGER
+  );
 
   return {
     apiKey,
     defaultModel,
     timeout,
     outputDir,
+    outputDirExplicit,
     allowUnlistedModels,
     maxFileBytes
   };

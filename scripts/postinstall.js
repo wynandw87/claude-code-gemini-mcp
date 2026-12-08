@@ -1,47 +1,56 @@
 #!/usr/bin/env node
 
 /**
- * Post-install script for gemini-mcp-server
- * Displays installation instructions and helpful information
+ * Prints setup instructions after install. Runs from two hooks:
+ *   - postinstall: for installs of the packaged module (npm -g, npx, git deps),
+ *     where dist/ already exists.
+ *   - postprepare (--after-build): for `npm install` inside a clone, where
+ *     postinstall runs *before* prepare builds dist/, so the message has to
+ *     wait until after the build.
+ * It is informational only and must never fail the install.
  */
 
 import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { dirname, join, resolve } from 'path';
 import { existsSync } from 'fs';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+try {
+  const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const afterBuild = process.argv.includes('--after-build');
+  // A clone being installed in place: npm runs the hooks with INIT_CWD set to
+  // the directory `npm install` was run from.
+  const isCheckout =
+    existsSync(join(root, 'src', 'index.ts')) &&
+    !!process.env.INIT_CWD &&
+    resolve(process.env.INIT_CWD) === root;
 
-console.log('\n✅ Gemini MCP Server installed successfully!\n');
-
-// Check if this is a global install or local
-const isGlobal = process.env.npm_config_global === 'true';
-
-if (isGlobal) {
-  console.log('📦 Global installation detected\n');
-  console.log('To use with Claude Code, run:');
-  console.log('  claude mcp add gemini -- gemini-mcp-server\n');
-  console.log('Or with API key:');
-  console.log('  claude mcp add gemini -e GEMINI_API_KEY="your-key" -- gemini-mcp-server\n');
-} else {
-  const distPath = join(__dirname, '..', 'dist', 'index.js');
-  const hasDistFile = existsSync(distPath);
-
-  console.log('📦 Local installation detected\n');
-
-  if (hasDistFile) {
-    console.log('To use with Claude Code, run:');
-    console.log(`  claude mcp add gemini -- node "${distPath.replace(/\\/g, '/')}"\n`);
-    console.log('Or with API key:');
-    console.log(`  claude mcp add gemini -e GEMINI_API_KEY="your-key" -- node "${distPath.replace(/\\/g, '/')}"\n`);
-    console.log('Or use the automated installer:');
-    console.log('  npm run install:claude\n');
-  } else {
-    console.log('⚠️  Build files not found. Run npm run build first.\n');
+  // Print exactly once per install: in a checkout after the build, elsewhere
+  // from postinstall. (prepare also runs on `npm pack`; stay quiet there.)
+  if (afterBuild ? isCheckout && process.env.npm_command === 'install' : !isCheckout) {
+    printInstructions(root);
   }
+} catch {
+  // Never let a banner break an install.
 }
 
-console.log('📖 Get your Gemini API key from:');
-console.log('   https://makersuite.google.com/app/apikey\n');
+function printInstructions(root) {
+  const distPath = join(root, 'dist', 'index.js').replace(/\\/g, '/');
+  const isGlobal = process.env.npm_config_global === 'true';
+  const command = isGlobal ? 'gemini-mcp-server' : `node "${distPath}"`;
 
-console.log('📚 For more information, see the README.md file\n');
+  console.log('\n✅ Gemini MCP Server installed successfully!\n');
+
+  if (!existsSync(distPath)) {
+    console.log('⚠️  Build output not found. Run: npm run build\n');
+    return;
+  }
+
+  console.log('To use it with Claude Code in every project, run:');
+  console.log(`  claude mcp add -s user gemini -e GEMINI_API_KEY="your-key" -- ${command}\n`);
+  if (!isGlobal) {
+    console.log('Or use the automated installer (reads GEMINI_API_KEY from your environment):');
+    console.log('  npm run install:claude\n');
+  }
+  console.log('📖 Get your Gemini API key from: https://aistudio.google.com/apikey\n');
+  console.log('📚 For more information, see README.md\n');
+}

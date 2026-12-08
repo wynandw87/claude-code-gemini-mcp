@@ -22,7 +22,7 @@ if [ -z "$API_KEY" ]; then
     echo -e "${RED}Please provide your Google AI API key${NC}"
     echo "Usage: ./setup.sh YOUR_GEMINI_API_KEY"
     echo ""
-    echo "Get an API key at: https://makersuite.google.com/app/apikey"
+    echo "Get an API key at: https://aistudio.google.com/apikey"
     exit 1
 fi
 
