@@ -1,6 +1,6 @@
 # Google Gemini MCP Server
 
-MCP server that brings Google Gemini to Claude Code — text generation, brainstorming, code review, explanations, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding. Defaults to Gemini 4 Carbon for text and Nano Banana 2.1 for images; also supports Gemini 4 Neon/Hydrogen, Gemini 3.x Flash and the other Nano Banana models.
+MCP server that brings Google Gemini to Claude Code — text generation, brainstorming, code review, explanations, web search, thinking/reasoning, code execution, URL fetching, image generation/editing/analysis, file upload, and Google Maps grounding. Defaults to Gemini 4 Carbon for text and Nano Banana 3 for images; also supports Gemini 4 Neon/Hydrogen, Gemini 3.x Flash and the other Nano Banana models.
 
 ## Quick Start
 
@@ -263,14 +263,14 @@ Get clear explanations.
 
 ### generate_image
 
-Generate images from text prompts. Returns the image inline and saves to disk. The default is Nano Banana 2.1 (`gemini-nano-banana-2.1`), Google's recommended image model, with up to 4K output and search grounding. Use Nano Banana Pro (`gemini-3-pro-image`) when you need maximum quality on complex multi-reference compositions, or Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`) for the fastest, cheapest 1K drafts.
+Generate images from text prompts. Saves the image to disk and returns it inline. The default is Nano Banana 3 (`gemini-nano-banana-3`), Google's newest image model and the one it recommends for new projects, with up to 8K output and search grounding. It is paid tier only: on the free tier, use Nano Banana 2.1 (`gemini-nano-banana-2.1`). Use Nano Banana Pro (`gemini-3-pro-image`) when you need maximum quality on complex multi-reference compositions, or Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`) for the fastest, cheapest 1K drafts.
 
 **Parameters:**
 - `prompt` (string, required) - Image generation prompt
-- `model` (string, optional) - Defaults to `gemini-nano-banana-2.1` (Nano Banana 2.1). See [Image Models](#image-models) for options
+- `model` (string, optional) - Defaults to `gemini-nano-banana-3` (Nano Banana 3). See [Image Models](#image-models) for options
 - `aspect_ratio` (string, optional) - `"1:1"`, `"2:3"`, `"3:2"`, `"3:4"`, `"4:3"`, `"4:5"`, `"5:4"`, `"9:16"`, `"16:9"`, `"21:9"`, plus narrow formats `"1:4"`, `"4:1"`, `"1:8"`, `"8:1"` (not on Nano Banana Pro or 2.5)
-- `resolution` (string, optional) - `"1K"`, `"2K"`, `"4K"` (Nano Banana 2 Lite is 1K only); `"512"` (Nano Banana 2 only)
-- `use_search_grounding` (boolean, optional) - Enable Google Search grounding for reference-accurate generation (Nano Banana 2.1, 2 and Pro; not Lite)
+- `resolution` (string, optional) - `"1K"`, `"2K"`, `"4K"` (Nano Banana 2 Lite is 1K only); `"512"` (Nano Banana 2 only); `"8K"` (Nano Banana 3 only)
+- `use_search_grounding` (boolean, optional) - Enable Google Search grounding for reference-accurate generation (Nano Banana 3, 2.1, 2 and Pro; not Lite)
 - `reference_image_paths` (string[], optional) - Absolute paths to reference images for style/content guidance, up to 14, with a combined size limit of `GEMINI_MAX_FILE_BYTES`
 - `save_path` (string, optional) - Path to save the image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected. If omitted, a unique name is generated. If the model returns several images, they are all saved (`name-2.png`, …) and returned.
 
@@ -281,12 +281,12 @@ Edit an existing image using natural language instructions.
 **Parameters:**
 - `prompt` (string, required) - Edit instructions
 - `image_path` (string, required) - Absolute path to the source image
-- `model` (string, optional) - Defaults to `gemini-nano-banana-2.1` (Nano Banana 2.1)
+- `model` (string, optional) - Defaults to `gemini-nano-banana-3` (Nano Banana 3)
 - `aspect_ratio` (string, optional) - Same options as `generate_image`
 - `resolution` (string, optional) - Same options as `generate_image`
 - `save_path` (string, optional) - Path to save the edited image, relative to `GEMINI_OUTPUT_DIR`. Paths that escape the output directory are rejected. If omitted, a unique name is generated.
 
-If an image can't be saved (e.g. a permissions problem), it is still returned inline, with the save error noted.
+An image too large for an MCP response (more than about 10MB, which includes 8K output) or in a format clients can't display (SVG) is saved and reported by path only, not returned inline. If an image can't be saved (e.g. a permissions problem), it is still returned inline, with the save error noted.
 
 ---
 
@@ -310,15 +310,16 @@ Removed in v5.0 because Google shut them down or now silently routes them to ano
 ### Image Models
 | Model | Best For |
 |-------|----------|
-| `gemini-nano-banana-2.1` | **Default** — Nano Banana 2.1. 1K/2K/4K, narrow aspect ratios, search grounding, up to 14 reference images |
+| `gemini-nano-banana-3` | **Default** — Nano Banana 3, Google's newest image model (GA 2026-12-08), paid tier only. 1K/2K/4K/8K, narrow aspect ratios, search grounding, thinking, up to 14 reference images. 8K requests get a 5x timeout and are returned as a saved path only |
+| `gemini-nano-banana-2.1` | Nano Banana 2.1 — previous default; free tier available. 1K/2K/4K, narrow aspect ratios, search grounding, up to 14 reference images |
 | `gemini-3-pro-image` | Nano Banana Pro — highest quality, full thinking, search grounding, 4K output |
 | `gemini-3.1-flash-lite-image` | Nano Banana 2 Lite — fastest and cheapest; 1K only, narrow aspect ratios, no search grounding |
-| `gemini-3.1-flash-image` | Nano Banana 2 — deprecated (replacement: 2.1), still served; the only model with `512` output; narrow ratios and search grounding |
+| `gemini-3.1-flash-image` | Nano Banana 2 — deprecated (replacement: Nano Banana 3), still served; the only model with `512` output; narrow ratios and search grounding |
 | `gemini-2.5-flash-image` | Original Nano Banana — shuts down 2027-03-15 |
 
 The `-preview` ids (`gemini-3.1-flash-image-preview`, `gemini-3-pro-image-preview`) and the `nano-banana-pro-preview` alias are still accepted. Imagen 4 was shut down by Google on 2026-08-17 and is no longer supported.
 
-Options are validated against the resolved model: `512` resolution is Nano Banana 2 only, Nano Banana 2 Lite is 1K only, the narrow aspect ratios work on Nano Banana 2.1, 2 and 2 Lite (not Pro), and search grounding works on Nano Banana 2.1, 2 and Pro (not Lite). These limits were checked against the live API on 2026-12-08. An unsupported combination fails locally with a specific message rather than being silently dropped.
+Options are validated against the resolved model: `512` resolution is Nano Banana 2 only, `8K` is Nano Banana 3 only, Nano Banana 2 Lite is 1K only, the narrow aspect ratios work on Nano Banana 3, 2.1, 2 and 2 Lite (not Pro), and search grounding works on Nano Banana 3, 2.1, 2 and Pro (not Lite). These limits were checked against the live API on 2026-12-08; Nano Banana 3 was checked on 2026-12-10 (1K, 2K, 4K and 8K, narrow ratios, search grounding), with its lack of `512` taken from Google's documentation. An unsupported combination fails locally with a specific message rather than being silently dropped.
 
 ---
 
@@ -372,8 +373,8 @@ Every tool response includes a small footer reporting the exact model that handl
 | `analyze_image` | Vision (inlineData) | Configurable (`gemini-4-carbon`) |
 | `upload_file` | Files API + generateContent | Configurable (`gemini-4-carbon`) |
 | `google_maps` | Google Maps grounding | Configurable (`gemini-4-carbon`) |
-| `generate_image` | Image generation | `gemini-nano-banana-2.1` |
-| `edit_image` | Image editing | `gemini-nano-banana-2.1` |
+| `generate_image` | Image generation | `gemini-nano-banana-3` |
+| `edit_image` | Image editing | `gemini-nano-banana-3` |
 
 ---
 

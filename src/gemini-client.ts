@@ -675,7 +675,7 @@ export class GeminiClient {
         };
       }
 
-      // Return the model's reasoning where supported (Nano Banana Pro / 2.1;
+      // Return the model's reasoning where supported (Nano Banana 3 / Pro / 2.1;
       // NB2 and Lite accept the flag and return none; 2.5 rejects it).
       if (supportsImageThinking(model)) {
         config.thinkingConfig = { includeThoughts: true };
@@ -691,7 +691,10 @@ export class GeminiClient {
         config.tools = [{ googleSearch: {} }];
       }
 
-      const timeoutMultiplier = isNanoBananaProModel(model) ? 5 : 3;
+      // Google asks for at least 300s on Nano Banana 3's heaviest outputs; 8K
+      // is ~67 MP. 5x the default 60s base gives exactly that.
+      const timeoutMultiplier =
+        isNanoBananaProModel(model) || options?.resolution === '8K' ? 5 : 3;
       const response = await this.withTimeout(
         abortSignal => this.ai.models.generateContent({ model, contents, config: { ...config, abortSignal } }),
         timeoutMultiplier,

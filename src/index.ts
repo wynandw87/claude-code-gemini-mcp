@@ -143,7 +143,7 @@ async function main() {
           },
           {
             name: 'generate_image',
-            description: 'Generate images using Gemini (Nano Banana) image models. Returns the image inline and optionally saves to disk. Defaults to gemini-nano-banana-2.1 (Nano Banana 2.1), a strong general default with search grounding and up to 4K. Use gemini-3-pro-image (Nano Banana Pro) for professional assets, high-fidelity text rendering, and complex multi-reference compositions; gemini-3.1-flash-lite-image (Nano Banana 2 Lite) for the fastest, cheapest 1K drafts.',
+            description: 'Generate images using Gemini (Nano Banana) image models. Saves the image to disk and returns it inline (an image too large for an MCP response, such as 8K output, is returned as a saved path only). Defaults to gemini-nano-banana-3 (Nano Banana 3, paid tier only), the newest model, with search grounding and up to 8K. Use gemini-nano-banana-2.1 (Nano Banana 2.1) on the free tier; gemini-3-pro-image (Nano Banana Pro) for professional assets, high-fidelity text rendering, and complex multi-reference compositions; gemini-3.1-flash-lite-image (Nano Banana 2 Lite) for the fastest, cheapest 1K drafts.',
             inputSchema: {
               type: 'object',
               properties: {
@@ -153,7 +153,7 @@ async function main() {
                 },
                 model: {
                   type: 'string',
-                  description: `Model to use (optional, defaults to "${DEFAULT_IMAGE_MODEL}"). Options: gemini-nano-banana-2.1 (Nano Banana 2.1 - default, search grounding, narrow ratios), gemini-3-pro-image (Nano Banana Pro - highest quality, thinking, search grounding), gemini-3.1-flash-lite-image (Nano Banana 2 Lite - fastest/cheapest, 1K only, no search grounding), gemini-3.1-flash-image (Nano Banana 2 - deprecated, only model with 512 output), gemini-2.5-flash-image (Nano Banana - shuts down 2027-03-15)`
+                  description: `Model to use (optional, defaults to "${DEFAULT_IMAGE_MODEL}"). Options: gemini-nano-banana-3 (Nano Banana 3 - default, paid tier only, up to 8K, search grounding, narrow ratios), gemini-nano-banana-2.1 (Nano Banana 2.1 - previous default, free tier available, search grounding, narrow ratios), gemini-3-pro-image (Nano Banana Pro - highest quality, thinking, search grounding), gemini-3.1-flash-lite-image (Nano Banana 2 Lite - fastest/cheapest, 1K only, no search grounding), gemini-3.1-flash-image (Nano Banana 2 - deprecated, only model with 512 output), gemini-2.5-flash-image (Nano Banana - shuts down 2027-03-15)`
                 },
                 aspect_ratio: {
                   type: 'string',
@@ -162,12 +162,12 @@ async function main() {
                 },
                 resolution: {
                   type: 'string',
-                  description: 'Image resolution. "1K"/"2K"/"4K" on most models; Nano Banana 2 Lite is 1K only; "512" is Nano Banana 2 (gemini-3.1-flash-image) only.',
+                  description: 'Image resolution. "1K"/"2K"/"4K" on most models; Nano Banana 2 Lite is 1K only; "512" is Nano Banana 2 (gemini-3.1-flash-image) only; "8K" is Nano Banana 3 (gemini-nano-banana-3) only.',
                   enum: [...ALL_RESOLUTIONS]
                 },
                 use_search_grounding: {
                   type: 'boolean',
-                  description: 'Enable Google Search grounding for reference-accurate generation (Nano Banana 2.1, 2 and Pro; not Lite or 2.5). Useful for real landmarks, products, or factual imagery.'
+                  description: 'Enable Google Search grounding for reference-accurate generation (Nano Banana 3, 2.1, 2 and Pro; not Lite or 2.5). Useful for real landmarks, products, or factual imagery.'
                 },
                 reference_image_paths: {
                   type: 'array',
@@ -186,7 +186,7 @@ async function main() {
           },
           {
             name: 'edit_image',
-            description: 'Edit an existing image using Gemini. Provide a source image and edit instructions. Returns the edited image inline and optionally saves to disk.',
+            description: 'Edit an existing image using Gemini. Provide a source image and edit instructions. Saves the edited image to disk and returns it inline (an image too large for an MCP response is returned as a saved path only).',
             inputSchema: {
               type: 'object',
               properties: {
@@ -209,7 +209,7 @@ async function main() {
                 },
                 resolution: {
                   type: 'string',
-                  description: 'Image resolution. "1K"/"2K"/"4K" on most models; Nano Banana 2 Lite is 1K only; "512" is Nano Banana 2 (gemini-3.1-flash-image) only.',
+                  description: 'Image resolution. "1K"/"2K"/"4K" on most models; Nano Banana 2 Lite is 1K only; "512" is Nano Banana 2 (gemini-3.1-flash-image) only; "8K" is Nano Banana 3 (gemini-nano-banana-3) only.',
                   enum: [...ALL_RESOLUTIONS]
                 },
                 save_path: {
@@ -515,14 +515,28 @@ async function main() {
     }
 
     const EXTENSION_FOR_MIME: Record<string, string> = {
-      'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif'
+      'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif',
+      'image/svg+xml': '.svg'
     };
+
+    // Formats an MCP client can show as an image block; anything else (e.g. the
+    // SVG Nano Banana 3 can emit) is delivered as a saved file only.
+    const INLINE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+
+    // Base64 characters of image data allowed inline per tool result. Claude
+    // Code drops the connection when one stdio message passes 16MB — seen live
+    // with an 8K Nano Banana 3 image (19.6MB JPEG, ~26MB as base64) — so larger
+    // images are returned as a saved path instead. 14MB of base64 is ~10.5MB of
+    // image, which keeps a 4K JPEG (7.8MB seen live) inline with room to spare.
+    const MAX_INLINE_BASE64_CHARS = 14 * 1024 * 1024;
 
     /**
      * Saves every returned image and builds the tool result. Auto-generated
      * names carry a random suffix and the extension matching the actual bytes,
-     * so concurrent calls can't overwrite each other. A failed save never
-     * discards the (already paid-for) image: it is still returned inline.
+     * so concurrent calls can't overwrite each other. Images are returned
+     * inline too unless they are too large or not a displayable format. A
+     * failed save never discards the (already paid-for) image: it is returned
+     * inline whatever its size, as the only copy left.
      */
     async function deliverImages(
       images: ImageResult[],
@@ -532,9 +546,15 @@ async function main() {
       const lines: string[] = [];
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const id = randomUUID().slice(0, 8);
+      let inlineChars = 0;
 
       for (const [i, image] of images.entries()) {
-        content.push({ type: 'image', data: image.data, mimeType: image.mimeType });
+        const displayable = INLINE_MIME_TYPES.has(image.mimeType);
+        const fits = inlineChars + image.data.length <= MAX_INLINE_BASE64_CHARS;
+        const inline = () => {
+          content.push({ type: 'image', data: image.data, mimeType: image.mimeType });
+          inlineChars += image.data.length;
+        };
         const ext = EXTENSION_FOR_MIME[image.mimeType] ?? '.png';
         let target: string;
         if (opts.savePath) {
@@ -546,15 +566,24 @@ async function main() {
         }
         const which = images.length > 1 ? ` ${i + 1}/${images.length}` : '';
         try {
-          const saved = await writeImageSafely(target, Buffer.from(image.data, 'base64'));
+          const bytes = Buffer.from(image.data, 'base64');
+          const saved = await writeImageSafely(target, bytes);
           let line = `${opts.label}${which} saved to: ${saved}`;
+          if (!displayable) {
+            line += ` (${image.mimeType}; not shown inline)`;
+          } else if (!fits) {
+            line += ` (${formatBytes(bytes.length)}; too large to return inline)`;
+          } else {
+            inline();
+          }
           const actualExt = path.extname(saved).toLowerCase();
           if (EXTENSION_FOR_MIME[image.mimeType] && actualExt && actualExt !== ext && !(ext === '.jpg' && actualExt === '.jpeg')) {
             line += ` (note: the data is ${image.mimeType}, not what the "${actualExt}" extension suggests)`;
           }
           lines.push(line);
         } catch (err: any) {
-          lines.push(`${opts.label}${which} was NOT saved (${err.message}); it is still returned above.`);
+          inline();
+          lines.push(`${opts.label}${which} was NOT saved (${err.message}); it is still returned inline.`);
         }
       }
 

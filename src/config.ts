@@ -10,7 +10,7 @@ export interface Config {
 }
 
 export const DEFAULT_TEXT_MODEL = 'gemini-4-carbon';
-export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-2.1';
+export const DEFAULT_IMAGE_MODEL = 'gemini-nano-banana-3';
 
 // Gemini's Files API caps uploads at 48MB. Also used as the ceiling for images
 // read into memory, since every byte is base64-encoded into a second buffer.
@@ -42,11 +42,18 @@ export const TEXT_MODELS = [
   ...LATEST_ALIASES
 ] as const;
 
-// Nano Banana 2.1 — recommended default. 1K/2K/4K, narrow ratios, search grounding.
+// Nano Banana 3 — default. GA 2026-12-08, paid tier only; the model Google
+// points new projects at. 1K/2K/4K/8K, narrow ratios, search grounding, thinking.
+// Checked against the live API on 2026-12-10: generate at 1K, 4K and 8K, edit
+// at 2K, the 1:4 and 8:1 ratios, search grounding and thinking output all work
+// through generateContent, and it returns JPEG. The lack of 512 is from the docs.
+export const NANO_BANANA_3_MODELS = ['gemini-nano-banana-3'] as const;
+
+// Nano Banana 2.1 — previous default, free tier available. 1K/2K/4K, narrow ratios, search grounding.
 // Image capabilities below were verified against the live API on 2026-12-08.
 export const NANO_BANANA_2_1_MODELS = ['gemini-nano-banana-2.1'] as const;
 
-// Nano Banana 2 — deprecated (replacement: 2.1), still served. Only model with 512 output;
+// Nano Banana 2 — deprecated (replacement: 3), still served. Only model with 512 output;
 // narrow ratios and search grounding.
 export const NANO_BANANA_2_MODELS = [
   'gemini-3.1-flash-image',
@@ -65,6 +72,7 @@ export const NANO_BANANA_PRO_MODELS = [
 
 // Every image model is a Gemini model now: Imagen 4 was shut down 2026-08-17.
 export const IMAGE_CAPABLE_MODELS = [
+  ...NANO_BANANA_3_MODELS,
   ...NANO_BANANA_2_1_MODELS,
   ...NANO_BANANA_2_MODELS,
   ...NANO_BANANA_2_LITE_MODELS,
@@ -81,7 +89,7 @@ export const STANDARD_ASPECT_RATIOS = [
   '1:1', '2:3', '3:2', '3:4', '4:3', '4:5', '5:4', '9:16', '16:9', '21:9'
 ] as const;
 
-// Narrow formats: Nano Banana 2, 2.1 and 2 Lite (not Pro or 2.5).
+// Narrow formats: Nano Banana 3, 2.1, 2 and 2 Lite (not Pro or 2.5).
 export const NARROW_ASPECT_RATIOS = ['1:4', '4:1', '1:8', '8:1'] as const;
 
 export const ALL_ASPECT_RATIOS = [
@@ -93,7 +101,8 @@ export const STANDARD_RESOLUTIONS = ['1K', '2K', '4K'] as const;
 
 export const ALL_RESOLUTIONS = [
   '512',  // Nano Banana 2 only
-  ...STANDARD_RESOLUTIONS
+  ...STANDARD_RESOLUTIONS,
+  '8K'    // Nano Banana 3 only
 ] as const;
 
 export const THINKING_LEVELS = ['minimal', 'low', 'medium', 'high', 'xhigh'] as const;
@@ -165,6 +174,10 @@ export function isNanoBananaProModel(model: string): boolean {
   return inList(NANO_BANANA_PRO_MODELS, model);
 }
 
+export function isNanoBanana3Model(model: string): boolean {
+  return inList(NANO_BANANA_3_MODELS, model);
+}
+
 export function isNanoBanana2Model(model: string): boolean {
   return inList(NANO_BANANA_2_MODELS, model);
 }
@@ -181,9 +194,10 @@ export function isSupportedModel(model: string): boolean {
   return inList(SUPPORTED_MODELS, model);
 }
 
-/** Google Search grounding during image generation: Nano Banana Pro, 2.1 and 2. */
+/** Google Search grounding during image generation: Nano Banana 3, Pro, 2.1 and 2. */
 export function supportsSearchGrounding(model: string): boolean {
   return (
+    isNanoBanana3Model(model) ||
     isNanoBananaProModel(model) ||
     isNanoBanana2Model(model) ||
     inList(NANO_BANANA_2_1_MODELS, model)
@@ -193,13 +207,15 @@ export function supportsSearchGrounding(model: string): boolean {
 /**
  * Whether to request thinking output from an image model. Verified 2026-12-08:
  * Pro and 2.1 return thoughts; NB2 and 2 Lite accept the flag and return none;
- * gemini-2.5-flash-image rejects it with a 400. Unlisted ids are left alone.
+ * gemini-2.5-flash-image rejects it with a 400. Nano Banana 3 returns thoughts
+ * (verified 2026-12-10). Unlisted ids are left alone.
  */
 export function supportsImageThinking(model: string): boolean {
   return isImageCapableModel(model) && model !== 'gemini-2.5-flash-image';
 }
 
 const NARROW_RATIO_MODELS = [
+  ...NANO_BANANA_3_MODELS,
   ...NANO_BANANA_2_1_MODELS,
   ...NANO_BANANA_2_MODELS,
   ...NANO_BANANA_2_LITE_MODELS
@@ -211,7 +227,8 @@ function supportsNarrowAspectRatios(model: string): boolean {
 
 function supportedResolutions(model: string): readonly string[] {
   if (inList(NANO_BANANA_2_LITE_MODELS, model)) return ['1K'];
-  if (isNanoBanana2Model(model)) return ALL_RESOLUTIONS;
+  if (isNanoBanana2Model(model)) return ['512', ...STANDARD_RESOLUTIONS];
+  if (isNanoBanana3Model(model)) return [...STANDARD_RESOLUTIONS, '8K'];
   return STANDARD_RESOLUTIONS;
 }
 
@@ -283,7 +300,7 @@ export function assertImageOptions(
 
   if (opts.searchGrounding && !supportsSearchGrounding(model)) {
     throw new Error(
-      `Google Search grounding during image generation needs Nano Banana 2.1, 2 or Pro; ` +
+      `Google Search grounding during image generation needs Nano Banana 3, 2.1, 2 or Pro; ` +
         `"${model}" does not support it.`
     );
   }
